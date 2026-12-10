@@ -13,7 +13,6 @@ sent to the mod, which draws it on the map and steers the stock route arrows alo
 import json
 import math
 import urllib.parse
-
 import dmath
 import dnp
 
@@ -24,6 +23,15 @@ OSRM_URL = "https://routing.openstreetmap.de/routed-car/route/v1/driving/{coords
 # Waypoints between the start and the destination (GitHub #935 / #886: a charging stop, a route with several stops):
 # OSRM's own intermediate coordinates, at most MAX_VIA of them (one request for the whole trip, the FOSSGIS fair use).
 MAX_VIA = 10
+# The most an OSRM answer may be, on the wire and decoded (netfetch.Fetcher.get max_bytes), checked before any JSON
+# decode: a larger one is refused (netfetch.TooLarge) and the route fails like any other fetch failure, not asked
+# again. Before, a gzip answer could decode to 256 MiB (netfetch.GZIP_MAX_BYTES) and a plain one had no limit (Codex
+# r323 P1-1). Sizes (estimates, not measured with this URL): NY->LA, 4,497 km with 34,642 vertices and 1,747
+# intersections (docs/research/2026-10-10-long-distance-gps.md), is ~1.9 MB as geojson (the vertices twice: overview
+# and steps) = ~0.4 KB/km; an 8.6 km Paris route is 36 KB = 4.1 KB/km. 16 MiB (the user's choice)
+# is ~40,000 km of route at the NY->LA density but only ~4,100 km at the Paris (dense city) density; NY->LA itself
+# is ~1.9 MB, far under it.
+OSRM_MAX_BYTES = 16 * 1024 * 1024
 SIMPLIFY_M = 4.0
 MAX_POINTS = 6000
 ATTRIBUTION = "Routing: OSRM (FOSSGIS), data (c) OpenStreetMap contributors (ODbL)"
@@ -74,9 +82,9 @@ def valhalla_request(lat0, lon0, lat1, lon1, exclude, bearing=None, via=()):
             "costing_options": {"auto": dict(AVOID[exclude])}, "units": "kilometers"}
 
 
-def valhalla_url(lat0, lon0, lat1, lon1, exclude, bearing=None, via=()):
+def valhalla_url(lat0, lon0, lat1, lon1, heading=None, *, exclude="motorway", via=()):
     """GET form of valhalla_request (the public server takes ?json=)."""
-    body = json.dumps(valhalla_request(lat0, lon0, lat1, lon1, exclude, bearing, via), separators=(",", ":"))
+    body = json.dumps(valhalla_request(lat0, lon0, lat1, lon1, exclude, heading, via), separators=(",", ":"))
     return VALHALLA_URL + "?json=" + urllib.parse.quote(body)
 
 
@@ -287,26 +295,129 @@ def parse(data):
     return out
 
 
+SHAPE_MAX_CHARS = 2_000_000     # an encoded shape longer than this is refused (~200k points, a 4,000 km drive's)
+SHAPE_MAX_SHIFT = 30            # 7 groups of 5 bits: more is no coordinate (an endless varint)
+
+
+class ValhallaUnavailable(Exception):
+    """Valhalla's answer could not be used (malformed, oversized): the normal route, with no "no route" note."""
+
+
+def decode_polyline(s, precision=6):
+    """[(lat, lon)] of an encoded polyline (Valhalla's shape). Raises ValueError when it is cut short, too long, has a
+    character outside the encoding's range or an overlong number, or leaves the lat / lon ranges."""
+    if not isinstance(s, str) or len(s) > SHAPE_MAX_CHARS:
+        raise ValueError("bad shape")
+    scale = {5: 1e5, 6: 1e6}.get(precision)     # (exact powers of ten: no C library pow, test_determinism)
+    if scale is None:
+        raise ValueError("bad precision")
+    pts, i, lat, lon = [], 0, 0, 0
+    while i < len(s):
+        for axis in (0, 1):
+            shift = v = 0
+            while True:
+                if i >= len(s) or shift > SHAPE_MAX_SHIFT:
+                    raise ValueError("bad shape")
+                b = ord(s[i]) - 63
+                if not 0 <= b < 64:
+                    raise ValueError("bad shape")
+                i += 1
+                v |= (b & 0x1F) << shift
+                shift += 5
+                if b < 0x20:
+                    break
+            d = ~(v >> 1) if v & 1 else v >> 1
+            lat, lon = (lat + d, lon) if axis == 0 else (lat, lon + d)
+        la, lo = lat / scale, lon / scale
+        if not (-90.0 <= la <= 90.0 and -180.0 <= lo <= 180.0):
+            raise ValueError("bad shape")
+        pts.append((la, lo))
+    return pts
+
+
 def parse_valhalla(data):
-    """The same dict as parse(), from a Valhalla route answer (units kilometers, polyline6 shape). Pure."""
-    if not isinstance(data, dict) or "trip" not in data:
-        err = data.get("error") if isinstance(data, dict) else None
-        raise ValueError(f"no route ({err or 'bad answer'})")
-    trip = data["trip"]
-    pts = []
-    legs = trip.get("legs") or []
+    """parse()'s answer for a Valhalla route ({"trip": {"legs": [{"shape"}], "summary": {"length" km, "time" s}}}), or
+    raises ValueError. Pure."""
+    trip = data.get("trip") if isinstance(data, dict) else None
+    if isinstance(data, dict) and ("error_code" in data or "error" in data) and trip is None:
+        raise ValueError("no route (valhalla)")        # (its "no path" answers: error_code 442 and the like)
+    if not isinstance(trip, dict):
+        raise ValhallaUnavailable("no trip in the answer")
+    legs = trip.get("legs")
+    if trip.get("status", 0) != 0 or not isinstance(legs, list) or not legs:
+        raise ValueError("no route (valhalla)")
+    sm = trip.get("summary")
+    if not isinstance(sm, dict) or not isinstance(sm.get("length", 0), (int, float)):
+        raise ValhallaUnavailable("malformed trip")
+    pts, leg_points = [], []
     for leg in legs:
-        decoded = decode_polyline(leg.get("shape") or "")
-        if pts and decoded:
-            decoded = decoded[1:]           # the next leg repeats the join
-        pts.extend(decoded)
+        if not isinstance(leg, dict) or not isinstance(leg.get("shape"), str):
+            raise ValhallaUnavailable("malformed trip")
+        try:
+            decoded = decode_polyline(leg["shape"])
+        except ValueError as e:
+            raise ValhallaUnavailable(str(e)) from None
+        leg_points.append(decoded)
+        pts.extend(decoded[1:] if pts and decoded else decoded)
     if len(pts) < 2:
-        raise ValueError("no route (empty shape)")
-    summary = trip.get("summary") or {}
-    out = _finish(pts, float(summary.get("length") or 0) * 1000.0, summary.get("time") or 0)
-    if len(legs) > 1:               # (through waypoints: as parse's legs, in m and s)
-        out["legs"] = [[round(float((g.get("summary") or {}).get("length") or 0) * 1000.0, 1),
-                        round(float((g.get("summary") or {}).get("time") or 0), 1)] for g in legs]
+        raise ValhallaUnavailable("shape of under two points")
+    out = _finish(pts, float(sm.get("length") or 0) * 1000, sm.get("time"))
+    steps, offset, available = [], 0.0, False
+    for index, (leg, decoded) in enumerate(zip(legs, leg_points), 1):
+        got = valhalla_steps(leg.get("maneuvers"), decoded, index, offset)
+        available |= got is not None
+        if got:
+            steps.extend(got)
+        offset += _nonnegative((leg.get("summary") or {}).get("length")) * 1000.0
+    if available:
+        out["steps"] = steps
+    if len(legs) > 1:
+        out["legs"] = [[round(_nonnegative((leg.get("summary") or {}).get("length")) * 1000.0, 1),
+                        round(_nonnegative((leg.get("summary") or {}).get("time")), 1)] for leg in legs]
+    return out
+
+
+# Valhalla's maneuver types as OSRM's (type, modifier): the GPS's turn-by-turn reads OSRM's steps (_steps)
+_VALHALLA_TYPES = {
+    1: ("depart", None), 2: ("depart", "right"), 3: ("depart", "left"),
+    4: ("arrive", None), 5: ("arrive", "right"), 6: ("arrive", "left"),
+    7: ("new name", "straight"), 8: ("continue", "straight"),
+    9: ("turn", "slight right"), 10: ("turn", "right"), 11: ("turn", "sharp right"), 12: ("turn", "uturn"),
+    13: ("turn", "uturn"), 14: ("turn", "sharp left"), 15: ("turn", "left"), 16: ("turn", "slight left"),
+    17: ("on ramp", "straight"), 18: ("on ramp", "right"), 19: ("on ramp", "left"),
+    20: ("off ramp", "slight right"), 21: ("off ramp", "slight left"),
+    22: ("fork", "straight"), 23: ("fork", "slight right"), 24: ("fork", "slight left"),
+    25: ("merge", "straight"), 26: ("roundabout", None), 27: ("exit roundabout", None),
+    37: ("merge", "slight right"), 38: ("merge", "slight left"),
+}
+
+
+def valhalla_steps(maneuvers, pts, leg=1, route_offset=0.0):
+    """_steps' list (one leg) from a Valhalla leg's maneuvers (length km, time s, begin_shape_index into pts, the
+    decoded shape), or None without them. Pure."""
+    if not isinstance(maneuvers, list):
+        return None
+    out, offset = [], 0.0
+    for m in maneuvers:
+        if not isinstance(m, dict):
+            continue
+        distance = _nonnegative(m.get("length")) * 1000.0
+        at = offset
+        offset += distance
+        kind = _VALHALLA_TYPES.get(m.get("type"), ("continue", None))
+        k = m.get("begin_shape_index")
+        if type(k) is not int or not 0 <= k < len(pts):
+            continue
+        lat, lon = pts[k]
+        names = m.get("street_names")
+        step = {"type": kind[0], "name": names[0] if isinstance(names, list) and names and isinstance(names[0], str)
+                else "", "distance": round(distance, 1), "duration": _nonnegative(m.get("time")), "leg": leg,
+                "offset": round(route_offset + at, 1), "location": {"lat": round(lat, 6), "lon": round(lon, 6)}}
+        if kind[1]:
+            step["modifier"] = kind[1]
+        if kind[0] == "roundabout" and type(m.get("roundabout_exit_count")) is int and m["roundabout_exit_count"] > 0:
+            step["exit"] = m["roundabout_exit_count"]
+        out.append(step)
     return out
 
 
@@ -323,10 +434,6 @@ def via_points(raw):
     return out[:MAX_VIA]
 
 
-def _json(net, u):
-    return json.loads(net.get(u, kind="demand").body.decode("utf-8"))
-
-
 def _without_bad_heading(fetch, bearing):
     """fetch(bearing) -> a route. A 400 or a router's 'no route' with a start heading is asked again with none
     (no road the car is pointed at: OSRM 400 NoSegment, a car across a field). Other failures propagate."""
@@ -340,13 +447,52 @@ def _without_bad_heading(fetch, bearing):
     return fetch(None)
 
 
-def plan(lat0, lon0, lat1, lon1, net=None, bearing=None, via=(), exclude=None):
+def plan(lat0, lon0, lat1, lon1, net=None, bearing=None, via=(), exclude=None, avoid_highways=False):
     """The road route from (lat0, lon0) to (lat1, lon1) (blocking) through via [(lat, lon)] in order, starting the way
     bearing points if it can (else without it). exclude is one of EXCLUDES: that avoidance, planned by Valhalla.
-    None: the fastest OSRM route. Raises netfetch.FetchError or ValueError."""
+    Otherwise avoid_highways (only without via) tries Valhalla without motorways, {..., "avoided": True}; without its
+    answer the normal route, "avoided": False. Raises netfetch.FetchError or ValueError."""
     net = net if net is not None else netfetch.default_fetcher()
     ex = exclude_class(exclude)
     if ex:
         return _without_bad_heading(
-            lambda b: parse_valhalla(_json(net, valhalla_url(lat0, lon0, lat1, lon1, ex, b, via))), bearing)
-    return _without_bad_heading(lambda b: parse(_json(net, url(lat0, lon0, lat1, lon1, b, via))), bearing)
+            lambda b: parse_valhalla(json.loads(net.get(
+                valhalla_url(lat0, lon0, lat1, lon1, b, exclude=ex, via=via), kind="demand").body.decode("utf-8"))),
+            bearing)
+    avoid_highways = avoid_highways and not via
+    avoided = None          # (None: Valhalla not reached, the normal route without a "no route" note)
+    for b in ([bearing, None] if bearing is not None else [None]) if avoid_highways else []:
+        try:
+            body = net.get(valhalla_url(lat0, lon0, lat1, lon1, b), kind="demand").body
+            try:
+                data = json.loads(body.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as e:
+                raise ValhallaUnavailable(f"not JSON: {e}") from None
+            try:
+                r = parse_valhalla(data)
+            except (TypeError, KeyError, AttributeError, IndexError, OverflowError) as e:
+                raise ValhallaUnavailable(f"malformed answer: {type(e).__name__}") from None
+            return dict(r, avoided=True)
+        except ValhallaUnavailable:     # (a malformed answer: the normal route, no "no route" note)
+            avoided = None
+            break
+        except ValueError:      # (no route that way: again without the heading, then the normal route)
+            avoided = False
+        except netfetch.FetchError:     # (the service down or slow: straight to the normal route, asked once)
+            avoided = None
+            break
+    r = _osrm(lat0, lon0, lat1, lon1, net, bearing, via)
+    return dict(r, avoided=avoided) if avoid_highways else r
+
+
+def _osrm(lat0, lon0, lat1, lon1, net, bearing, via=()):
+    if bearing is not None:
+        try:
+            return parse(json.loads(net.get(url(lat0, lon0, lat1, lon1, bearing, via), kind="demand",
+                                            max_bytes=OSRM_MAX_BYTES).body.decode("utf-8")))
+        except (ValueError, netfetch.FetchFailed) as e:   # no road that way near the start (OSRM: 400 NoSegment,
+            if isinstance(e, netfetch.FetchFailed) and (    # a car across a field): any direction. An answer too
+                    e.status != 400 or isinstance(e, netfetch.TooLarge)):    # large: the route fails, not asked again
+                raise
+    return parse(json.loads(net.get(url(lat0, lon0, lat1, lon1, via=via), kind="demand",
+                                    max_bytes=OSRM_MAX_BYTES).body.decode("utf-8")))

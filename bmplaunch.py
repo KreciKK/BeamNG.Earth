@@ -350,12 +350,11 @@ def download(data_dir, user_agent, say=print):
 
 
 def game_user_path(user_dir):
-    """The user folder BeamMP wants (the folder above the game version's, as --user-path)."""
-    d = os.path.normpath(user_dir)
-    base = os.path.basename(d)
-    if base == "current" or base[:1].isdigit():
-        return os.path.dirname(d)
-    return d
+    """The user folder BeamMP wants (the folder above the game version's, as --user-path): the same folder the game is
+    given with -userpath (gameinstall.user_base, one rule for both: a folder of the player's own named "2026-profile"
+    went to the game as it is and to BeamMP as its parent, Codex review of 904ac751)."""
+    import gameinstall
+    return gameinstall.user_base(user_dir)
 
 
 def child_env(env=None, frozen=None):
@@ -463,13 +462,17 @@ def system_too_old(exe, run=None):
     return f"this system's libraries are too old for it ({m.group(1)} missing)" if m else None
 
 
-def start(exe, user_dir, log_path):
-    """The BeamMP launcher, without starting the game itself (the app does), its output to log_path."""
+def start(exe, user_dir, log_path, user_path=False):
+    """The BeamMP launcher, without starting the game itself (the app does), its output to log_path. user_path
+    (Windows): the user folder named to it too (--user-path), as the game is told with -userpath when the app starts it
+    without Steam (gameinstall.py), so both use the same folder."""
     args = [exe, "--no-launch"]
     if not IS_WIN:
         # (a build from source: its self-update would fetch the Windows launcher; the game's folder named, as BeamMP
         # cannot find a Linux one by itself)
         args += ["--no-update", "--user-path", game_user_path(user_dir)]
+    elif user_path and user_dir:
+        args += ["--user-path", game_user_path(user_dir)]
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
     # (it writes Launcher.cfg, Launcher.log and its key in its working folder: a system package's /usr/bin is not
     # writable, "Failed to write config on disk!" and it quit, 2026-11-04; then the log's folder)
@@ -551,12 +554,38 @@ def wait_ready(proc, timeout=READY_S):
     return False
 
 
+def taskkill_tree(pid, timeout=10):
+    """Windows: stop pid with its process tree (taskkill /T /F), threadless and bounded (tq259 round 16, Codex r259t
+    P2-1): one Popen with stdin/stdout/stderr DEVNULL and a wait with a deadline. Not subprocess.run(capture_output=
+    True): CPython 3.12 starts a reader thread per PIPE on Windows before it checks the timeout, and run()'s
+    communicate() after a timeout has no deadline; launcher.taskkill_tree's twin (bmplaunch imports no launcher).
+    After the timeout: the taskkill itself is killed and waited for once more (1 s), never without a deadline.
+    Returns taskkill's exit code only when it finished on its own within the deadline; None when it was not started
+    or timed out, whatever the cleanup then did (round 17, Codex r259w P3-1: the killed taskkill's own code read as
+    completion and the caller waited 15 s / 10 s more for a target taskkill never stopped)."""
+    try:
+        p = subprocess.Popen(["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, ValueError):
+        return None
+    try:
+        return p.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            p.kill()
+            p.wait(timeout=1)               # (reap it; its code is not taskkill's verdict on the target)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return None
+
+
 def stop(proc):
     if proc is None or proc.poll() is not None:
         return
     try:
         if IS_WIN:      # (with what it started: a self-updated launcher runs on as its child, GitHub #727)
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=10)
+            if taskkill_tree(proc.pid, timeout=10) is None:  # (not started or timed out: the kill below, as before)
+                raise subprocess.TimeoutExpired("taskkill", 10)
         else:
             proc.terminate()
         proc.wait(timeout=10)
