@@ -14,10 +14,16 @@ import json
 import math
 import urllib.parse
 
+import dmath
+import dnp
+
 import netfetch
 
-OSRM_URL = "https://routing.openstreetmap.de/routed-car/route/v1/driving/{lon0:.6f},{lat0:.6f};{lon1:.6f},{lat1:.6f}" \
-           "?overview=full&geometries=geojson&steps=false"
+OSRM_URL = "https://routing.openstreetmap.de/routed-car/route/v1/driving/{coords}" \
+           "?overview=full&geometries=geojson&steps=true"
+# Waypoints between the start and the destination (GitHub #935 / #886: a charging stop, a route with several stops):
+# OSRM's own intermediate coordinates, at most MAX_VIA of them (one request for the whole trip, the FOSSGIS fair use).
+MAX_VIA = 10
 SIMPLIFY_M = 4.0
 MAX_POINTS = 6000
 ATTRIBUTION = "Routing: OSRM (FOSSGIS), data (c) OpenStreetMap contributors (ODbL)"
@@ -44,35 +50,55 @@ def exclude_class(value):
     return s if s in EXCLUDES else None
 
 
-def url(lat0, lon0, lat1, lon1, bearing=None):
+def url(lat0, lon0, lat1, lon1, bearing=None, via=()):
     """The fastest-route request. bearing: the car's heading (compass degrees): the route starts on a road the car
-    can follow that way."""
-    u = OSRM_URL.format(lat0=float(lat0), lon0=float(lon0), lat1=float(lat1), lon1=float(lon1))
-    if bearing is not None:
-        u += f"&bearings={int(bearing) % 360},{BEARING_RANGE};"
+    can follow that way. via: [(lat, lon)] the route passes through on the way, in order (at most MAX_VIA)."""
+    pts = [(lat0, lon0)] + list(via)[:MAX_VIA] + [(lat1, lon1)]
+    u = OSRM_URL.format(coords=";".join(f"{float(lo):.6f},{float(la):.6f}" for la, lo in pts))
+    if bearing is not None:         # (the start's bearing, none for the others: as many entries as coordinates)
+        u += f"&bearings={int(bearing) % 360},{BEARING_RANGE}" + ";" * (len(pts) - 1)
     return u
 
 
-def valhalla_request(lat0, lon0, lat1, lon1, exclude, bearing=None):
-    """The Valhalla JSON for an avoidance (AVOID). bearing, when set, is the start heading. Pure."""
-    loc0 = {"lat": round(float(lat0), 6), "lon": round(float(lon0), 6)}
-    loc1 = {"lat": round(float(lat1), 6), "lon": round(float(lon1), 6)}
+def valhalla_request(lat0, lon0, lat1, lon1, exclude, bearing=None, via=()):
+    """The Valhalla JSON for an avoidance (AVOID). bearing, when set, is the start heading; via [(lat, lon)] are
+    stops on the way, in order (at most MAX_VIA; each ends a leg, as OSRM's waypoints). Pure."""
+    def loc(lat, lon):
+        return {"lat": round(float(lat), 6), "lon": round(float(lon), 6)}
+    loc0 = loc(lat0, lon0)
     if bearing is not None:
         loc0["heading"] = int(bearing) % 360
         loc0["heading_tolerance"] = BEARING_RANGE
-    return {"locations": [loc0, loc1], "costing": "auto", "costing_options": {"auto": dict(AVOID[exclude])},
-            "units": "kilometers"}
+    stops = [dict(loc(la, lo), type="break") for la, lo in list(via)[:MAX_VIA]]
+    return {"locations": [loc0] + stops + [loc(lat1, lon1)], "costing": "auto",
+            "costing_options": {"auto": dict(AVOID[exclude])}, "units": "kilometers"}
 
 
-def valhalla_url(lat0, lon0, lat1, lon1, exclude, bearing=None):
+def valhalla_url(lat0, lon0, lat1, lon1, exclude, bearing=None, via=()):
     """GET form of valhalla_request (the public server takes ?json=)."""
-    body = json.dumps(valhalla_request(lat0, lon0, lat1, lon1, exclude, bearing), separators=(",", ":"))
+    body = json.dumps(valhalla_request(lat0, lon0, lat1, lon1, exclude, bearing, via), separators=(",", ":"))
     return VALHALLA_URL + "?json=" + urllib.parse.quote(body)
 
 
 def _xy(lat, lon, lat_ref):
     m = 111320.0
-    return lon * m * math.cos(math.radians(lat_ref)), lat * m
+    return lon * m * dmath.cos(math.radians(lat_ref)), lat * m
+
+
+def _unwrap(points):
+    """A continuous longitude along the route: crossing +/-180 takes the short way, not through Greenwich."""
+    out = []
+    offset = 0.0
+    previous = points[0][1]
+    for lat, lon in points:
+        delta = lon + offset - previous
+        if delta > 180.0:
+            offset -= 360.0
+        elif delta < -180.0:
+            offset += 360.0
+        previous = lon + offset
+        out.append((lat, previous))
+    return out
 
 
 def simplify(points, tol_m=SIMPLIFY_M):
@@ -82,7 +108,7 @@ def simplify(points, tol_m=SIMPLIFY_M):
     if n < 3:
         return list(points)
     lat_ref = points[0][0]
-    xy = [_xy(la, lo, lat_ref) for la, lo in points]
+    xy = [_xy(la, lo, lat_ref) for la, lo in _unwrap(points)]
     keep = [False] * n
     keep[0] = keep[-1] = True
     stack = [(0, n - 1)]
@@ -100,7 +126,7 @@ def simplify(points, tol_m=SIMPLIFY_M):
                 qx, qy = ax + t * dx, ay + t * dy
             else:
                 qx, qy = ax, ay
-            d = (px - qx) ** 2 + (py - qy) ** 2
+            d = dnp.sq(px - qx) + dnp.sq(py - qy)
             if d > best:
                 best, bi = d, i
         if bi > 0 and best > tol_m * tol_m:
@@ -120,7 +146,8 @@ def resample(points, max_points=120, min_step_m=50.0):
     if n == 1:
         return [(points[0][0], points[0][1], 0.0)]
     lat_ref = points[0][0]
-    xy = [_xy(la, lo, lat_ref) for la, lo in points]
+    continuous = _unwrap(points)
+    xy = [_xy(la, lo, lat_ref) for la, lo in continuous]
     seg = [math.hypot(xy[i + 1][0] - xy[i][0], xy[i + 1][1] - xy[i][1]) for i in range(n - 1)]
     total = sum(seg)
     if total <= 0:
@@ -134,7 +161,9 @@ def resample(points, max_points=120, min_step_m=50.0):
             i += 1
         f = max(0.0, min(1.0, (s - done) / seg[i])) if seg[i] > 0 else 0.0
         la = points[i][0] + f * (points[i + 1][0] - points[i][0])
-        lo = points[i][1] + f * (points[i + 1][1] - points[i][1])
+        lo = continuous[i][1] + f * (continuous[i + 1][1] - continuous[i][1])
+        if not -180.0 <= lo <= 180.0:
+            lo = (lo + 180.0) % 360.0 - 180.0
         out.append((la, lo, s))
         s += step
     if out[-1][2] < total - 1e-6:
@@ -180,6 +209,66 @@ def decode_polyline(encoded, precision=6):
     return out
 
 
+def _nonnegative(value, default=0.0):
+    return float(value) if type(value) in (int, float) and math.isfinite(value) and value >= 0 else default
+
+
+def _steps(legs):
+    """OSRM maneuvers in leg order, independent of the simplified overview's vertices (GitHub #1075).
+
+    A step's distance/duration run FROM its maneuver to the next. offset is its distance from the route's start;
+    leg is one-based, including each leg's depart/arrive steps. Only the first intersection's lanes belong to
+    the maneuver; later intersections along the step must not be shown as its turn lanes.
+    """
+    out, offset, available = [], 0.0, False
+    for index, leg in enumerate(legs, 1):
+        if not isinstance(leg, dict):
+            continue
+        raw = leg.get("steps")
+        available |= isinstance(raw, list)
+        along = 0.0
+        for s in raw if isinstance(raw, list) else ():
+            if not isinstance(s, dict):
+                continue
+            distance = _nonnegative(s.get("distance"))
+            at = offset + along
+            along += distance
+            m = s.get("maneuver")
+            if not isinstance(m, dict) or not isinstance(m.get("type"), str):
+                continue
+            try:
+                lon, lat = map(float, m["location"][:2])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                continue
+            step = {"type": m["type"], "name": s.get("name") if isinstance(s.get("name"), str) else "",
+                    "distance": distance, "duration": _nonnegative(s.get("duration")), "leg": index,
+                    "offset": round(at, 1), "location": {"lat": round(lat, 6), "lon": round(lon, 6)}}
+            if isinstance(m.get("modifier"), str):
+                step["modifier"] = m["modifier"]
+            if type(m.get("exit")) is int and m["exit"] > 0:
+                step["exit"] = m["exit"]
+            for key in ("ref", "destinations", "rotary_name", "driving_side"):
+                if isinstance(s.get(key), str) and s[key]:
+                    step[key] = s[key]
+            for src, dst in (("bearing_before", "bearingBefore"), ("bearing_after", "bearingAfter")):
+                value = _nonnegative(m.get(src), None)
+                if value is not None and value < 360:
+                    step[dst] = value
+            intersections = s.get("intersections")
+            first = intersections[0] if isinstance(intersections, list) and intersections else None
+            lanes = first.get("lanes") if isinstance(first, dict) else None
+            if isinstance(lanes, list):
+                step["lanes"] = [{"valid": lane["valid"],
+                                  "indications": [v for v in lane["indications"] if isinstance(v, str)]}
+                                 for lane in lanes if isinstance(lane, dict) and type(lane.get("valid")) is bool
+                                 and isinstance(lane.get("indications"), list)]
+            out.append(step)
+        offset += _nonnegative(leg.get("distance"), along)
+    return out if available else None
+
+
 def parse(data):
     """{points: [[lat, lon], ...], dist (m), dur (s)} of an OSRM route response, or raises ValueError. Pure."""
     if not isinstance(data, dict) or data.get("code") != "Ok" or not data.get("routes"):
@@ -187,7 +276,15 @@ def parse(data):
     r = data["routes"][0]
     coords = r["geometry"]["coordinates"]
     pts = [(float(c[1]), float(c[0])) for c in coords]
-    return _finish(pts, r.get("distance") or 0, r.get("duration") or 0)
+    out = _finish(pts, r.get("distance") or 0, r.get("duration") or 0)
+    legs = r.get("legs") or []
+    steps = _steps(legs)
+    if steps is not None:
+        out["steps"] = steps
+    if len(legs) > 1:               # (a route through waypoints: each leg's length and time, start to the first ...)
+        out["legs"] = [[round(float(g.get("distance") or 0), 1), round(float(g.get("duration") or 0), 1)]
+                       for g in legs]
+    return out
 
 
 def parse_valhalla(data):
@@ -197,7 +294,8 @@ def parse_valhalla(data):
         raise ValueError(f"no route ({err or 'bad answer'})")
     trip = data["trip"]
     pts = []
-    for leg in trip.get("legs") or []:
+    legs = trip.get("legs") or []
+    for leg in legs:
         decoded = decode_polyline(leg.get("shape") or "")
         if pts and decoded:
             decoded = decoded[1:]           # the next leg repeats the join
@@ -205,7 +303,24 @@ def parse_valhalla(data):
     if len(pts) < 2:
         raise ValueError("no route (empty shape)")
     summary = trip.get("summary") or {}
-    return _finish(pts, float(summary.get("length") or 0) * 1000.0, summary.get("time") or 0)
+    out = _finish(pts, float(summary.get("length") or 0) * 1000.0, summary.get("time") or 0)
+    if len(legs) > 1:               # (through waypoints: as parse's legs, in m and s)
+        out["legs"] = [[round(float((g.get("summary") or {}).get("length") or 0) * 1000.0, 1),
+                        round(float((g.get("summary") or {}).get("time") or 0), 1)] for g in legs]
+    return out
+
+
+def via_points(raw):
+    """A route message's via ([[lat, lon], ...]) as [(lat, lon)]: the valid coordinates, at most MAX_VIA. Pure."""
+    out = []
+    for p in raw if isinstance(raw, (list, tuple)) else ():
+        try:
+            la, lo = float(p[0]), float(p[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if -90.0 <= la <= 90.0 and -180.0 <= lo <= 180.0:
+            out.append((la, lo))
+    return out[:MAX_VIA]
 
 
 def _json(net, u):
@@ -225,13 +340,13 @@ def _without_bad_heading(fetch, bearing):
     return fetch(None)
 
 
-def plan(lat0, lon0, lat1, lon1, net=None, bearing=None, exclude=None):
-    """The road route from (lat0, lon0) to (lat1, lon1) (blocking), starting the way bearing points if it can (else
-    without it). exclude is one of EXCLUDES: that avoidance, planned by Valhalla. None: the fastest OSRM route.
-    Raises netfetch.FetchError or ValueError."""
+def plan(lat0, lon0, lat1, lon1, net=None, bearing=None, via=(), exclude=None):
+    """The road route from (lat0, lon0) to (lat1, lon1) (blocking) through via [(lat, lon)] in order, starting the way
+    bearing points if it can (else without it). exclude is one of EXCLUDES: that avoidance, planned by Valhalla.
+    None: the fastest OSRM route. Raises netfetch.FetchError or ValueError."""
     net = net if net is not None else netfetch.default_fetcher()
     ex = exclude_class(exclude)
     if ex:
-        return _without_bad_heading(lambda b: parse_valhalla(_json(net, valhalla_url(lat0, lon0, lat1, lon1, ex, b))),
-                                     bearing)
-    return _without_bad_heading(lambda b: parse(_json(net, url(lat0, lon0, lat1, lon1, b))), bearing)
+        return _without_bad_heading(
+            lambda b: parse_valhalla(_json(net, valhalla_url(lat0, lon0, lat1, lon1, ex, b, via))), bearing)
+    return _without_bad_heading(lambda b: parse(_json(net, url(lat0, lon0, lat1, lon1, b, via))), bearing)

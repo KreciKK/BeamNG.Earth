@@ -288,7 +288,7 @@ class SignstreamTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path, n = signstream.write_tile(
                 tmp, "/session", 3, 0, 0,
-                (None, None, None, None, None, None, mesh))
+                tuple(mesh if k == 'citylimits' else None for k in signstream.KINDS))
             data = json.loads((Path(tmp) / Path(path).name).read_text(encoding="utf-8"))
             self.assertIn("citylimits", data)
             self.assertTrue((Path(tmp) / "citylimits_3_0_0.cdae").is_file())

@@ -1,11 +1,13 @@
 """Highway signs (from cody196's PR #363): optional scenery built per road tile after the tile's roads were sent,
 never part of their collision or readiness. A sign tile is sent as a `roads_tile` with key "s<tx>_<ty>" and the
-fields exits / mileposts / merges / speeds / dirs / hektoposts / citylimits / speedcams (render-only shapes, pooled slots); the mod's highwaySigns setting hides them.
+fields exits / mileposts / merges / speeds / dirs / rsigns / autobahn / hektoposts / citylimits / speedcams (render-only shapes, pooled slots); the mod's highwaySigns setting hides them.
 
 Every guide sign face is drawn to the US MUTCD (green guide panels, Interstate / US / state shields, the yellow merge
 diamond, Interstate mile markers): those are built where signstates finds a US state (BNE_SIGNS_WORLD=1: everywhere,
 for tests), elsewhere no sign data is asked for. The speed-limit signs (speedsigns.py, field speeds: the AI's limit, in
-each region's style) are built everywhere."""
+each region's style) are built everywhere. On German Autobahnen the German guide signs (deautobahn.py, field autobahn:
+the RWBA chain at every exit, Kreuz and Dreieck from the sign text mapped in OpenStreetMap) where Germany's shards
+carry it."""
 from runtimeprofiler import ThreadPoolExecutor
 import json
 import logging
@@ -22,14 +24,23 @@ import mergesigns
 import roadmesh
 import roads
 import signstates
+import deautobahn
 import dirsigns
 import speedsigns
+import roadsigns
 import staging
 
 log = logging.getLogger('earthd.signs')
-KINDS = ('exits', 'mileposts', 'merges', 'speeds', 'dirs', 'hektoposts', 'citylimits', 'speedcams')
+KINDS = ('exits', 'mileposts', 'merges', 'speeds', 'dirs', 'rsigns', 'autobahn', 'hektoposts', 'citylimits', 'speedcams')
 WORKERS = 2                     # sign tiles in flight per connection (Tracker); 1 lagged at speed behind roads
 WORLD = os.environ.get("BNE_SIGNS_WORLD") == "1"
+
+
+def _short():
+    """A part of a sign tile failed (the tile goes on without it): its build is short, not kept in the revisit cache
+    (blockworker.signs_tile)."""
+    import revisit
+    revisit.fault(here=True)
 
 
 def shape_files(aid, tx, ty):
@@ -58,7 +69,7 @@ def write_tile(out_dir, vfs_dir, aid, tx, ty, meshes, dirs_faces=None):
 
 
 def build_tile(md, frame, aid, tx, ty, elev, out_dir, vfs_dir, urban=None, widths=None,
-               left_hand=False, mph=True, country=None, dirs=False):
+               left_hand=False, mph=True, country=None, dirs=False, rsigns=False, dej=False, towns=None):
     source = getattr(md, 'highway_signs', None)
     if source is None:
         return None
@@ -77,8 +88,23 @@ def build_tile(md, frame, aid, tx, ty, elev, out_dir, vfs_dir, urban=None, width
             if len(ring) >= 2:
                 pts = np.column_stack(frame.geodetic_to_enu(ring[:, 1], ring[:, 0], 0.))
                 decks.append({'deck': True, 'n': pts, 'w': spec.width})
-    speeds = _speeds(frame, tx, ty, elev, context, decks, left_hand, mph, speedsigns.style(country, us))
-    dir_mesh, dir_faces = _dirs(md, frame, tx, ty, elev, context, decks, left_hand, mph, out_dir, vfs_dir)         if dirs else (None, {})
+    # German Autobahn signs: a tile in Germany (real borders, behind a box) whose shards carry the German block
+    german = _german(source, frame, tx, ty)
+    autobahn = _autobahn(md, frame, tx, ty, elev, context, left_hand) if german else None
+    speeds = _speeds(frame, tx, ty, elev, context, decks, left_hand, mph, speedsigns.style(country, us), dej, towns)
+    dir_mesh, dir_faces = (_dirs(md, frame, tx, ty, elev, context, decks, left_hand, mph, out_dir, vfs_dir, aid,
+                                 autobahn=german) if dirs else (None, {}))
+    rsign_mesh = _rsigns(md, frame, tx, ty, elev, context, decks, left_hand, mph, country) if rsigns else None
+    import busstationsign               # the bus stations' name signs (on whether or not the direction boards are)
+    bus_mesh, bus_faces = _optional('Bus station signs', busstationsign.sign_tile, md, frame, tx, ty, elev, out_dir,
+                                    vfs_dir, country)
+    if bus_mesh is not None:
+        dir_mesh, dir_faces = busstationsign.merge(dir_mesh, bus_mesh), {**dir_faces, **bus_faces}
+    import railstationsign              # the railway stations' name boards, platform plates and halls' names
+    rail_mesh, rail_faces = _optional('Rail station signs', railstationsign.sign_tile, md, frame, tx, ty, elev, out_dir,
+                                      vfs_dir, country)
+    if rail_mesh is not None:
+        dir_mesh, dir_faces = busstationsign.merge(dir_mesh, rail_mesh), {**dir_faces, **rail_faces}
     hecto = _hektoposts(md, frame, tx, ty, elev, context, decks, left_hand, country, urban, widths)
     city = _citylimits(md, frame, tx, ty, elev, context, decks, left_hand, country, urban, widths)
     cams = _speedcams(md, frame, tx, ty, elev, context, decks, left_hand, country, urban, widths)
@@ -93,21 +119,27 @@ def build_tile(md, frame, aid, tx, ty, elev, out_dir, vfs_dir, urban=None, width
         french = 'FR' in countrybounds.bundled().codes_at([(la, lo) for la, lo, _ in samples])
     if not (WORLD or us or french):
         # (not the US: no guide signs; Polish hectometre posts, place signs and cameras still stand)
-        return write_tile(out_dir, vfs_dir, aid, tx, ty, (None, None, None, speeds, dir_mesh, hecto, city, cams), dir_faces)
-    exits, miles = highwaysigns.build_tile(md, frame, tx, ty, elev, decks, left_hand, mph, urban, widths, french=french)
+        return write_tile(out_dir, vfs_dir, aid, tx, ty,
+                          (None, None, None, speeds, dir_mesh, rsign_mesh, autobahn, hecto, city, cams), dir_faces)
+    exits, miles = highwaysigns.build_tile(md, frame, tx, ty, elev, decks, left_hand, mph, urban, widths, french=french,
+                                         out_dir=out_dir, vfs_dir=vfs_dir, faces=dir_faces)
     merges = None if french else mergesigns.build_tile(frame, tx, ty, [feats], elev, decks, urban, widths, left_hand, context)
-    return write_tile(out_dir, vfs_dir, aid, tx, ty, (exits, miles, merges, speeds, dir_mesh, hecto, city, cams), dir_faces)
+    return write_tile(out_dir, vfs_dir, aid, tx, ty,
+                      (exits, miles, merges, speeds, dir_mesh, rsign_mesh, autobahn, hecto, city, cams), dir_faces)
 
 
 _warned = -float('inf')
 
 
-def _speeds(frame, tx, ty, elev, context, decks, left_hand, mph, face):
-    """speedsigns.build_tile, or None: optional scenery never stops the other signs."""
+def _speeds(frame, tx, ty, elev, context, decks, left_hand, mph, face, de_on=False, towns=None):
+    """speedsigns.build_tile, or None: optional scenery never stops the other signs (towns: the town signs' towns,
+    townentry.Towns.town_state, when they are on)."""
     global _warned
     try:
-        return speedsigns.build_tile(frame, tx, ty, elev, context, decks, left_hand, mph, face)
+        return speedsigns.build_tile(frame, tx, ty, elev, context, decks, left_hand, mph, face, de_on=de_on,
+                                     towns=towns)
     except Exception as error:
+        _short()
         now = time.monotonic()
         if now - _warned >= 60.:
             _warned = now
@@ -115,12 +147,32 @@ def _speeds(frame, tx, ty, elev, context, decks, left_hand, mph, face):
         return None
 
 
-def _dirs(md, frame, tx, ty, elev, context, decks, left_hand, mph, out_dir, vfs_dir):
+def _rsigns(md, frame, tx, ty, elev, context, decks, left_hand, mph, country):
+    """roadsigns.build_tile, or None: optional scenery never stops the other signs."""
+    global _warned_rsigns
+    try:
+        return roadsigns.build_tile(md, frame, tx, ty, elev, context, decks, left_hand, mph, country)
+    except Exception as error:
+        _short()
+        now = time.monotonic()
+        if now - _warned_rsigns >= 60.:
+            _warned_rsigns = now
+            log.warning('Road signs unavailable; roads continue: %s: %s', type(error).__name__, error,
+                        exc_info=True)
+        return None
+
+
+_warned_rsigns = -float('inf')
+
+
+def _dirs(md, frame, tx, ty, elev, context, decks, left_hand, mph, out_dir, vfs_dir, aid=None, autobahn=False):
     """dirsigns.build_tile: (mesh, faces) or (None, {}): optional scenery never stops the other signs."""
     global _warned_dirs
     try:
-        return dirsigns.build_tile(md, frame, tx, ty, elev, context, decks, left_hand, mph, out_dir, vfs_dir)
+        return dirsigns.build_tile(md, frame, tx, ty, elev, context, decks, left_hand, mph, out_dir, vfs_dir, aid=aid,
+                                   autobahn=autobahn)
     except Exception as error:
+        _short()
         now = time.monotonic()
         if now - _warned_dirs >= 60.:
             _warned_dirs = now
@@ -174,6 +226,56 @@ def _speedcams(md, frame, tx, ty, elev, context, decks, left_hand, country, urba
             _warned_cams = now
             log.warning('Speed cameras unavailable; roads continue: %s: %s',
                         type(error).__name__, error)
+        return None
+
+def _optional(what, build, *args, **kw):
+    """build(*args, **kw), or (None, {}) when it fails: a station's signs never cost a road tile its other signs."""
+    global _warned_optional
+    try:
+        return build(*args, **kw)
+    except Exception as error:
+        _short()
+        now = time.monotonic()
+        if now - _warned_optional >= 60.:
+            _warned_optional = now
+            log.warning('%s unavailable; roads continue: %s: %s', what, type(error).__name__, error, exc_info=True)
+        return None, {}
+
+
+_warned_optional = -float('inf')
+_warned_de = -float('inf')
+
+
+def _german(source, frame, tx, ty):
+    """Whether the tile gets German Autobahn signs (and its direction boards step back on motorways): in Germany, with
+    the German block in its shards; never raises."""
+    global _warned_de
+    try:
+        return deautobahn.german_tile(frame, tx, ty) and deautobahn.data_here(source, frame, tx, ty)
+    except Exception as error:
+        _short()
+        now = time.monotonic()
+        if now - _warned_de >= 60.:
+            _warned_de = now
+            log.warning('German Autobahn signs unavailable; roads continue: %s: %s', type(error).__name__, error)
+        return False
+
+
+def _autobahn(md, frame, tx, ty, elev, context, left_hand):
+    """deautobahn.build_tile's mesh, or None: optional scenery never stops the other signs."""
+    global _warned_de
+    try:
+        mesh, boards = deautobahn.build_tile(md, frame, tx, ty, elev, context, left_hand)
+        if boards:
+            log.debug('autobahn signs %s,%s: %d boards', tx, ty, len(boards))
+        return mesh
+    except Exception as error:
+        _short()
+        now = time.monotonic()
+        if now - _warned_de >= 60.:
+            _warned_de = now
+            log.warning('German Autobahn signs unavailable; roads continue: %s: %s', type(error).__name__, error,
+                        exc_info=True)
         return None
 
 

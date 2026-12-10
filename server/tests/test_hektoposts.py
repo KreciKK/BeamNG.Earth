@@ -171,7 +171,7 @@ class SignstreamTest(unittest.TestCase):
                                       ref="7", km=3, hm=0, height=1.0)], (0.0, 0.0, 0.0))
         with tempfile.TemporaryDirectory() as tmp:
             path, n = signstream.write_tile(tmp, "/session", 2, 0, 0,
-                                            (None, None, None, None, None, mesh, None))
+                                            tuple(mesh if k == 'hektoposts' else None for k in signstream.KINDS))
             data = json.loads((Path(tmp) / Path(path).name).read_text(encoding="utf-8"))
             self.assertIn("hektoposts", data)
             self.assertTrue((Path(tmp) / "hektoposts_2_0_0.cdae").is_file())

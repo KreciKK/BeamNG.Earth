@@ -87,83 +87,6 @@
     ],
     "castShadows": true
   },
-  "bne_citylimit_green": {
-    "name": "bne_citylimit_green",
-    "mapTo": "bne_citylimit_green",
-    "class": "Material",
-    "version": 1.5,
-    "Stages": [
-      {
-        "baseColorFactor": [
-          0.02,
-          0.28,
-          0.13,
-          1
-        ],
-        "roughnessFactor": 0.22,
-        "metallicFactor": 0.0,
-        "clearCoatFactor": 0.55,
-        "clearCoatRoughness": 0.12
-      },
-      {},
-      {},
-      {}
-    ],
-    "castShadows": true
-  },
-  "bne_citylimit_white": {
-    "name": "bne_citylimit_white",
-    "mapTo": "bne_citylimit_white",
-    "class": "Material",
-    "version": 1.5,
-    "Stages": [
-      {
-        "baseColorFactor": [
-          1.0,
-          1.0,
-          1.0,
-          1
-        ],
-        "roughnessFactor": 0.18,
-        "metallicFactor": 0.05,
-        "clearCoatFactor": 0.7,
-        "clearCoatRoughness": 0.08
-      },
-      {},
-      {},
-      {}
-    ],
-    "castShadows": true
-  },
-  "bne_citylimit_letters": {
-    "name": "bne_citylimit_letters",
-    "mapTo": "bne_citylimit_letters",
-    "class": "Material",
-    "version": 1.5,
-    "Stages": [
-      {
-        "baseColorFactor": [
-          1.0,
-          1.0,
-          1.0,
-          1
-        ],
-        "roughnessFactor": 0.18,
-        "metallicFactor": 0.05,
-        "clearCoatFactor": 0.7,
-        "clearCoatRoughness": 0.08,
-        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.png",
-        "opacityFactor": 1.0
-      },
-      {},
-      {},
-      {}
-    ],
-    "castShadows": false,
-    "alphaTest": true,
-    "alphaRef": 64,
-    "translucent": false
-  },
   "bne_exit_white": {
     "name": "bne_exit_white",
     "mapTo": "bne_exit_white",
@@ -223,7 +146,7 @@
         ],
         "roughnessFactor": 0.65,
         "metallicFactor": 0.0,
-        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.png",
+        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.dds",
         "opacityFactor": 1.0
       },
       {},
@@ -316,7 +239,7 @@
         ],
         "roughnessFactor": 0.65,
         "metallicFactor": 0.0,
-        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.png",
+        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.dds",
         "opacityFactor": 1.0
       },
       {},
@@ -343,7 +266,7 @@
         ],
         "roughnessFactor": 0.65,
         "metallicFactor": 0.0,
-        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.png",
+        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.dds",
         "opacityFactor": 1.0
       },
       {},
@@ -355,6 +278,40 @@
     "alphaRef": 64,
     "translucent": false
   },
+  "bne_signs_vienna_w": {
+    "name": "bne_signs_vienna_w",
+    "mapTo": "bne_signs_vienna_w",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_signs_vienna.color.dds",
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": false
+  },
+  "bne_signs_vienna_y": {
+    "name": "bne_signs_vienna_y",
+    "mapTo": "bne_signs_vienna_y",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_signs_vienna.color.dds",
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": false
+  },
   "bne_se_signs": {
     "name": "bne_se_signs",
     "mapTo": "bne_se_signs",
@@ -362,7 +319,7 @@
     "version": 1.5,
     "Stages": [
       {
-        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_se_signs.png",
+        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_se_signs.dds",
         "roughnessFactor": 0.65,
         "metallicFactor": 0.0
       },
@@ -379,7 +336,7 @@
     "version": 1.5,
     "Stages": [
       {
-        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_se_signs2.png",
+        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_se_signs2.dds",
         "roughnessFactor": 0.65,
         "metallicFactor": 0.0
       },
@@ -388,6 +345,243 @@
       {}
     ],
     "castShadows": false
+  },
+  "bne_de_signs": {
+    "name": "bne_de_signs",
+    "mapTo": "bne_de_signs",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_de_signs.dds",
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": false
+  },
+  "bne_de_zones": {
+    "name": "bne_de_zones",
+    "mapTo": "bne_de_zones",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorMap": "/levels/beamng_earth/art/shapes/beamngEarth/bne_de_zones.dds",
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": false
+  },
+  "bne_recreation_brown_opaque": {
+    "name": "bne_recreation_brown_opaque",
+    "mapTo": "bne_recreation_brown_opaque",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.3137254901960784,
+          0.16862745098039217,
+          0.07450980392156863,
+          1.0
+        ],
+        "roughnessFactor": 0.75,
+        "metallicFactor": 0.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "translucent": false,
+    "alphaTest": false,
+    "castShadows": true
+  },
+  "bne_forest_cream": {
+    "name": "bne_forest_cream",
+    "mapTo": "bne_forest_cream",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.95,
+          0.79,
+          0.38,
+          1
+        ],
+        "roughnessFactor": 0.92,
+        "metallicFactor": 0
+      },
+      {},
+      {},
+      {}
+    ],
+    "translucent": false,
+    "alphaTest": false,
+    "castShadows": true
+  },
+  "bne_forest_timber": {
+    "name": "bne_forest_timber",
+    "mapTo": "bne_forest_timber",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.31,
+          0.2,
+          0.1,
+          1
+        ],
+        "roughnessFactor": 0.92,
+        "metallicFactor": 0
+      },
+      {},
+      {},
+      {}
+    ],
+    "translucent": false,
+    "alphaTest": false,
+    "castShadows": true
+  },
+  "bne_forest_letters_cream": {
+    "name": "bne_forest_letters_cream",
+    "mapTo": "bne_forest_letters_cream",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.99,
+          0.87,
+          0.55,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.0,
+        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.dds",
+        "opacityFactor": 1.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": false,
+    "alphaTest": true,
+    "alphaRef": 64,
+    "translucent": false
+  },
+  "bne_forest_letters_brown": {
+    "name": "bne_forest_letters_brown",
+    "mapTo": "bne_forest_letters_brown",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.2,
+          0.075,
+          0.025,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.0,
+        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.dds",
+        "opacityFactor": 1.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": false,
+    "alphaTest": true,
+    "alphaRef": 64,
+    "translucent": false
+  },
+  "bne_citylimit_green": {
+    "name": "bne_citylimit_green",
+    "mapTo": "bne_citylimit_green",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.02,
+          0.28,
+          0.13,
+          1
+        ],
+        "roughnessFactor": 0.22,
+        "metallicFactor": 0.0,
+        "clearCoatFactor": 0.55,
+        "clearCoatRoughness": 0.12
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": true
+  },
+  "bne_citylimit_white": {
+    "name": "bne_citylimit_white",
+    "mapTo": "bne_citylimit_white",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          1.0,
+          1.0,
+          1.0,
+          1
+        ],
+        "roughnessFactor": 0.18,
+        "metallicFactor": 0.05,
+        "clearCoatFactor": 0.7,
+        "clearCoatRoughness": 0.08
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": true
+  },
+  "bne_citylimit_letters": {
+    "name": "bne_citylimit_letters",
+    "mapTo": "bne_citylimit_letters",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          1.0,
+          1.0,
+          1.0,
+          1
+        ],
+        "roughnessFactor": 0.18,
+        "metallicFactor": 0.05,
+        "clearCoatFactor": 0.7,
+        "clearCoatRoughness": 0.08,
+        "opacityMap": "/levels/beamng_earth/art/shapes/beamngEarth/roadside/sign_letters_o.data.dds",
+        "opacityFactor": 1.0
+      },
+      {},
+      {},
+      {}
+    ],
+    "castShadows": false,
+    "alphaTest": true,
+    "alphaRef": 64,
+    "translucent": false
   },
   "bne_post_white": {
     "name": "bne_post_white",

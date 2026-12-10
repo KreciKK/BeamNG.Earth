@@ -284,7 +284,7 @@ class PlaceMeshTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path, n = signstream.write_tile(
                 tmp, "/session", 4, 0, 0,
-                (None, None, None, None, None, None, None, mesh))
+                tuple(mesh if k == 'speedcams' else None for k in signstream.KINDS))
             data = json.loads((Path(tmp) / Path(path).name).read_text(encoding="utf-8"))
             self.assertIn("speedcams", data)
             self.assertTrue((Path(tmp) / "speedcams_4_0_0.cdae").is_file())
