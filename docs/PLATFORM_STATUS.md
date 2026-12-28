@@ -41,7 +41,8 @@ A locally built fork 1.8.2 candidate launched BeamNG and connected to its compan
 on the user's Windows host, then crashed after about 12.5 minutes. The native crash cause remains open.
 Isolated real-process tests cover parent exit, owned-tree cleanup and port reuse.
 Full live close/relaunch cycles, pinned-world driving and successful BeamMP startup remain separate checks.
-Upstream `VERSION` remains `1.7.3-beta`; no upstream release is announced by these fork references.
+Upstream `VERSION` is `x.y.z[-pre]` (currently `1.11.3-beta`); this fork publishes `x.y.z.a[-pre]` with
+`a` starting at 1 and resetting to 1 whenever upstream's `x.y.z` advances (see `server/updates.py`).
 
 See [startup and relaunch troubleshooting](RELAUNCH_TROUBLESHOOTING.md),
 [stability evidence and acceptance](STABILITY_VALIDATION.md),

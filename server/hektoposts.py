@@ -14,6 +14,7 @@ import mapgeom
 import motesfri
 import roads
 import signroads
+import dnp
 
 log = logging.getLogger("earthd.hektoposts")
 
@@ -78,20 +79,20 @@ def route_label(routes):
 def stations(xy, step=SPACING_M):
     """(points (k, 2), unit tangents (k, 2), chainage m (k,)) every step along polyline xy."""
     xy = np.asarray(xy, np.float64)[:, :2]
-    seg = np.hypot(*np.diff(xy, axis=0).T)
+    seg = dnp.hypot(*np.diff(xy, axis=0).T)
     keep = np.r_[True, seg > 1e-6]
     xy = xy[keep]
     if len(xy) < 2:
         return np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0)
-    cum = np.r_[0.0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]
+    cum = np.r_[0.0, np.cumsum(dnp.hypot(*np.diff(xy, axis=0).T))]
     if cum[-1] < step * 0.5:
         return np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0)
     s = np.arange(0.0, cum[-1], step)          # exclusive end: a zero tangent at the tip
     if len(s) < 1:
         return np.zeros((0, 2)), np.zeros((0, 2)), np.zeros(0)
-    p = np.c_[np.interp(s, cum, xy[:, 0]), np.interp(s, cum, xy[:, 1])]
+    p = np.c_[dnp.interp(s, cum, xy[:, 0]), dnp.interp(s, cum, xy[:, 1])]
     d = np.diff(np.vstack([p, xy[-1:]]), axis=0)
-    t = d / np.maximum(np.hypot(*d.T), 1e-9)[:, None]
+    t = d / np.maximum(dnp.hypot(*d.T), 1e-9)[:, None]
     return p, t, s
 
 
@@ -186,7 +187,7 @@ def place(frame, road_rows, routes_by_fid, elev, box, decks=(), clear_rows=(), u
             sign = (-1.0 if int(getattr(spec, "dir", 1) or 1) < 0 else 1.0) if spec.oneway else -side
             for k in np.flatnonzero(ok):
                 travel = t[k] * sign
-                travel = travel / max(float(np.linalg.norm(travel)), 1e-9)
+                travel = travel / max(float(dnp.norm(travel)), 1e-9)
                 centre = q[k]
                 if exitsigns._on_deck(centre, decks, CLEAR_DECK_M):
                     continue
@@ -253,7 +254,7 @@ class Mesh(exitsigns.Mesh):
     def post(self, sign):
         self.centre = np.asarray(sign["centre"], float)
         travel = np.asarray(sign["travel"], float)
-        travel = travel / max(float(np.linalg.norm(travel)), 1e-9)
+        travel = travel / max(float(dnp.norm(travel)), 1e-9)
         self.face = np.r_[-travel, 0.0]
         self.right = np.array([travel[1], -travel[0], 0.0])
         hw, hd = POST_W / 2.0, POST_D / 2.0

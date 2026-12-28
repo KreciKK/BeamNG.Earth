@@ -12,6 +12,10 @@ Development builds (the user, 2026-10-30: "every push to dev would create a new 
 builds each push to the dev branch as the GitHub pre-release v<VERSION>.dev.<n> ("1.7.2-beta.dev.37": newer than
 1.7.2-beta, older than 1.7.3-beta). A copy that is one asks GitHub's releases list instead (pre-releases included),
 so it is told of the next development build or the next beta, whichever is newer.
+
+Fork builds (this repo): keep upstream's x.y.z[-pre] and append a fourth number a >= 1 for local work
+("1.11.3.1-beta"). On each upstream merge that raises x.y.z, reset a to 1; otherwise bump a for our changes.
+Bare upstream x.y.z compares as fork 0, so 1.11.3.1-beta > 1.11.3-beta and 1.11.4-beta > 1.11.3.9-beta.
 """
 import json
 import os
@@ -41,23 +45,24 @@ def local_version(root=ROOT):
 
 
 def parse(v):
-    """(major, minor, patch, release) of a version like "1.4.0-preview" ("-..." is a pre-release: below the same
-    numbers without it; its dot-separated parts compared one by one, numbers as numbers, as semver: "beta" <
-    "beta.dev.9" < "beta.dev.10"); None when it is not one."""
-    m = re.fullmatch(r"\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?\s*", str(v or ""))
+    """(major, minor, patch, fork, release) of a version like "1.4.0-preview" or fork "1.11.3.1-beta"
+    ("-..." is a pre-release: below the same numbers without it; its dot-separated parts compared one by one,
+    numbers as numbers, as semver: "beta" < "beta.dev.9" < "beta.dev.10"). Upstream x.y.z has fork=0; this fork's
+    fourth number a >= 1 is our increment on that upstream base. None when it is not a version."""
+    m = re.fullmatch(r"\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?\s*", str(v or ""))
     if not m:
         return None
-    nums = tuple(int(g or 0) for g in m.groups()[:3])
-    if not m.group(4):
+    nums = tuple(int(g or 0) for g in m.groups()[:4])
+    if not m.group(5):
         return nums + ((1, ()),)
-    ids = tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in m.group(4).split("."))
+    ids = tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in m.group(5).split("."))
     return nums + ((0, ids),)
 
 
 def is_dev(v):
     """Is version v a development build (a pre-release of the dev branch: "...dev.<n>")?"""
     p = parse(v)
-    return p is not None and any(i[2] == "dev" for i in p[3][1])
+    return p is not None and any(i[2] == "dev" for i in p[4][1])
 
 
 def newer(latest, current):

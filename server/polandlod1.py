@@ -38,6 +38,7 @@ from collections import OrderedDict
 import numpy as np
 
 import pl1992
+import dmath
 
 log = logging.getLogger("polandlod1")
 
@@ -160,7 +161,7 @@ class Block:
 
 def _ortho(p0, k, swap, steps, n):
     th = k * ANGLE_UNIT
-    u = np.array([math.cos(th), math.sin(th)])
+    u = np.array([dmath.cos(th), dmath.sin(th)])
     v = np.array([-u[1], u[0]])
     ax = (v, u) if swap else (u, v)
     m = len(steps)

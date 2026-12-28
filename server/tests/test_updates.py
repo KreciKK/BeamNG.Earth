@@ -42,6 +42,16 @@ class UpdatesTest(unittest.TestCase):
         self.assertTrue(updates.newer("1.10.0", "1.9.3"), "numbers, not text")
         self.assertFalse(updates.newer("<html>404</html>", "1.0.0"), "not a version: no update")
 
+    def test_fork_fourth_component(self):
+        # this fork: upstream x.y.z[-pre] + .a (a >= 1); bare upstream is fork 0
+        self.assertEqual(updates.parse("1.11.3-beta")[:4], (1, 11, 3, 0))
+        self.assertEqual(updates.parse("1.11.3.1-beta")[:4], (1, 11, 3, 1))
+        self.assertTrue(updates.newer("1.11.3.1-beta", "1.11.3-beta"))
+        self.assertTrue(updates.newer("1.11.3.2-beta", "1.11.3.1-beta"))
+        self.assertFalse(updates.newer("1.11.3-beta", "1.11.3.1-beta"))
+        self.assertTrue(updates.newer("1.11.4-beta", "1.11.3.9-beta"), "next upstream beats any fork a")
+        self.assertFalse(updates.is_dev("1.11.3.1-beta"))
+
     def test_development_builds(self):
         # the dev branch's pre-releases (v<VERSION>.dev.<n>): after their beta, before the next, in number order
         self.assertTrue(updates.newer("1.7.2-beta.dev.1", "1.7.2-beta"))

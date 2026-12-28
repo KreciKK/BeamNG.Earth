@@ -30,6 +30,8 @@ import exitsigns
 import mapgeom
 import roads
 import signroads
+import dmath
+import dnp
 
 log = logging.getLogger("earthd.speedcams")
 
@@ -114,14 +116,14 @@ def _angdiff(a, b):
 def offset_m(lat, lon, east, north):
     """(lat, lon) moved by local metres. Same scale the index walk uses."""
     lat = float(lat)
-    mlon = M_PER_DEG * max(0.2, math.cos(math.radians(lat)))
+    mlon = M_PER_DEG * max(0.2, dmath.cos(math.radians(lat)))
     return lat + float(north) / M_PER_DEG, float(lon) + float(east) / mlon
 
 
 def distance_m(lat1, lon1, lat2, lon2):
     """Equirectangular metres, accurate for the few hundred metres a sign sits back."""
     lat1, lon1, lat2, lon2 = float(lat1), float(lon1), float(lat2), float(lon2)
-    mlon = M_PER_DEG * max(0.2, math.cos(math.radians((lat1 + lat2) * 0.5)))
+    mlon = M_PER_DEG * max(0.2, dmath.cos(math.radians((lat1 + lat2) * 0.5)))
     return math.hypot((lon2 - lon1) * mlon, (lat2 - lat1) * M_PER_DEG)
 
 
@@ -129,9 +131,9 @@ def bearing_deg(lat1, lon1, lat2, lon2):
     """Initial compass bearing, degrees clockwise from north."""
     lat1, lon1, lat2, lon2 = (math.radians(float(v)) for v in (lat1, lon1, lat2, lon2))
     dlon = lon2 - lon1
-    y = math.sin(dlon) * math.cos(lat2)
-    x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dlon)
-    return (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
+    y = dmath.sin(dlon) * dmath.cos(lat2)
+    x = dmath.cos(lat1) * dmath.sin(lat2) - dmath.sin(lat1) * dmath.cos(lat2) * dmath.cos(dlon)
+    return (math.degrees(dmath.atan2(y, x)) + 360.0) % 360.0
 
 
 def warn_distance_m(maxspeed_kmh, expressway=False):
@@ -286,10 +288,10 @@ def parse_enforcement(tags, members):
 def _xy(coords):
     """(n, 2) local metres and cumulative chainage of a lat/lon line."""
     lat0, lon0 = float(coords[0][0]), float(coords[0][1])
-    mlon = M_PER_DEG * max(0.2, math.cos(math.radians(lat0)))
+    mlon = M_PER_DEG * max(0.2, dmath.cos(math.radians(lat0)))
     xy = np.array([[(float(lo) - lon0) * mlon, (float(la) - lat0) * M_PER_DEG]
                    for la, lo in coords], float)
-    step = np.hypot(np.diff(xy[:, 0]), np.diff(xy[:, 1]))
+    step = dnp.hypot(np.diff(xy[:, 0]), np.diff(xy[:, 1]))
     cum = np.concatenate([[0.0], np.cumsum(step)])
     return xy, cum, lat0, lon0, mlon
 
@@ -340,7 +342,7 @@ def walk_upstream(coords, lat, lon, dir_deg, distance_m):
     if got is None:
         return None
     _dist, _i, chain, _px, _py, dx, dy = got
-    seg = (math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0
+    seg = (math.degrees(dmath.atan2(dx, dy)) + 360.0) % 360.0
     # Digitization pointing with the monitored traffic: upstream is back down the chainage.
     target = chain - float(distance_m) if _angdiff(seg, dir_deg) <= 90.0 else chain + float(distance_m)
     qx, qy = _at_chain(xy, cum, target)
@@ -364,10 +366,10 @@ def side_bearing(coords, lat, lon):
     if got is None or got[0] < ON_LINE_M:
         return float("nan")
     _dist, _i, _chain, px, py, dx, dy = got
-    seg = (math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0
+    seg = (math.degrees(dmath.atan2(dx, dy)) + 360.0) % 360.0
     a = math.radians(seg)
     # Right of travel, in (east, north).
-    if (x - px) * math.cos(a) + (y - py) * (-math.sin(a)) >= 0.0:
+    if (x - px) * dmath.cos(a) + (y - py) * (-dmath.sin(a)) >= 0.0:
         return seg
     return (seg + 180.0) % 360.0
 
@@ -408,7 +410,7 @@ def _forward_bearing(way, lat, lon, node_id):
     _dist, _i, _chain, _px, _py, dx, dy = got
     if abs(dx) + abs(dy) < 1e-8:
         return float("nan")
-    return (math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0
+    return (math.degrees(dmath.atan2(dx, dy)) + 360.0) % 360.0
 
 
 def _oneway(way):
@@ -1075,13 +1077,13 @@ def _enu_travel(dir_deg, tangent, q, at):
     """Unit travel of the monitored traffic. Without a bearing, the lens looks at the road."""
     if _finite(dir_deg):
         a = math.radians(float(dir_deg))
-        return np.array([math.sin(a), math.cos(a)])
+        return np.array([dmath.sin(a), dmath.cos(a)])
     outward = np.asarray(q, float) - np.asarray(at, float)
-    norm = float(np.linalg.norm(outward))
+    norm = float(dnp.norm(outward))
     if norm > 0.4:
         return outward / norm
     tangent = np.asarray(tangent, float)
-    norm = float(np.linalg.norm(tangent))
+    norm = float(dnp.norm(tangent))
     if norm < 1e-9:
         return np.array([1.0, 0.0])
     return tangent / norm
@@ -1161,7 +1163,7 @@ class Mesh(exitsigns.Mesh):
     def orient(self, sign):
         self.centre = np.asarray(sign["centre"], float)
         travel = np.asarray(sign["travel"], float)
-        travel = travel / max(float(np.linalg.norm(travel)), 1e-9)
+        travel = travel / max(float(dnp.norm(travel)), 1e-9)
         self.face = np.r_[-travel, 0.0]          # the lens and the board face oncoming traffic
         self.right = np.array([travel[1], -travel[0], 0.0])
 

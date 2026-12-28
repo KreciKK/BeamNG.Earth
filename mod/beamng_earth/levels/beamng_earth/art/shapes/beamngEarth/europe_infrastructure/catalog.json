@@ -274,5 +274,17 @@
     "height": 3.0,
     "no_collision": false,
     "path": "/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_stop_dur"
+  },
+  "pl_u5a": {
+    "distance": 300,
+    "height": 2.6,
+    "no_collision": false,
+    "path": "/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_pl_u5a"
+  },
+  "pl_d6": {
+    "distance": 300,
+    "height": 2.6,
+    "no_collision": false,
+    "path": "/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_pl_d6"
   }
 }

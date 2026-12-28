@@ -56,6 +56,9 @@ import os
 # thread per worker. Set before numpy is imported.
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+# Poland fork: mapped speed bumps / humps / tables on by default (drivefeat.CALMING /
+# calming.py). Upstream leaves BNE_CALMING off until opted in; set BNE_CALMING=off to match.
+os.environ.setdefault("BNE_CALMING", "on")
 # numpy's AVX-512 kernels held back (an AVX-512 CPU's sorts of equal keys and SIMD maths are other bits than every
 # other player's): read by numpy at its import, inherited by the processes started from here (npyguard.py)
 import npyguard  # noqa: E402,F401  (first: numpy's AVX-512 kernels held back before anything imports numpy)

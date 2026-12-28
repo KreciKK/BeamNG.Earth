@@ -496,6 +496,11 @@
       "doc_url": "https://github.com/TecnaGamer/BeamNG.Earth/blob/main/docs/OSM_TAGS.md"
     },
     {
+      "key": "traffic_calming",
+      "description": "Raise graded carriageways at mapped speed bumps, humps, tables and cushions (BNE_CALMING).",
+      "doc_url": "https://github.com/TecnaGamer/BeamNG.Earth/blob/main/docs/OSM_TAGS.md"
+    },
+    {
       "key": "tunnel",
       "description": "Road widths, lanes, surface, sidewalks, lighting and raceways, read from OSM US Layercake. Railway ways and crossing/catenary nodes retained in the weekly OSM railway shards; not every retained value produces a distinct model. Exit destinations, road references and lane context used to lay out highway signs.",
       "doc_url": "https://github.com/TecnaGamer/BeamNG.Earth/blob/main/docs/OSM_TAGS.md"

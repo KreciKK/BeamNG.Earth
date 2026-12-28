@@ -21,6 +21,7 @@ import exitsigns
 import mapgeom
 import roads
 import signroads
+import dnp
 
 log = logging.getLogger("earthd.citylimits")
 
@@ -222,17 +223,17 @@ def road_crossings(xy, ring, step=SAMPLE_M):
         return []
     import fast
     fast.require(0, "points_inside")
-    seg = np.hypot(*np.diff(xy, axis=0).T)
+    seg = dnp.hypot(*np.diff(xy, axis=0).T)
     keep = np.r_[True, seg > 1e-6]
     xy = xy[keep]
     if len(xy) < 2:
         return []
-    cum = np.r_[0.0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]
+    cum = np.r_[0.0, np.cumsum(dnp.hypot(*np.diff(xy, axis=0).T))]
     if cum[-1] < step:
         return []
     s = np.arange(0.0, cum[-1] + step * 0.5, step)
     s = np.clip(s, 0.0, cum[-1])
-    p = np.c_[np.interp(s, cum, xy[:, 0]), np.interp(s, cum, xy[:, 1])]
+    p = np.c_[dnp.interp(s, cum, xy[:, 0]), dnp.interp(s, cum, xy[:, 1])]
     closed = ring if np.allclose(ring[0], ring[-1]) else np.vstack([ring, ring[:1]])
     inside = np.asarray(fast._ef.points_inside(np.ascontiguousarray(closed), np.ascontiguousarray(p)), bool)
     out = []
@@ -243,7 +244,7 @@ def road_crossings(xy, ring, step=SAMPLE_M):
         a, b = p[i - 1], p[i]
         mid = 0.5 * (a + b)
         travel = b - a
-        n = float(np.linalg.norm(travel))
+        n = float(dnp.norm(travel))
         if n < 1e-9:
             continue
         travel = travel / n
@@ -385,26 +386,26 @@ def _roadside_centres(at, travel, half, osm_xy=None):
     off the centreline.
     """
     t = np.asarray(travel, float)
-    n = float(np.linalg.norm(t))
+    n = float(dnp.norm(t))
     t = t / max(n, 1e-9)
     at = np.asarray(at, float)[:2]
     out = [_side_point(at, t, half, 1.0), _side_point(at, t, half, -1.0)]
     if osm_xy is not None:
         q = np.asarray(osm_xy, float)[:2]
-        if float(np.hypot(*(q - at).T)) > max(half * 0.6, 2.0):
+        if float(dnp.hypot(*(q - at).T)) > max(half * 0.6, 2.0):
             out.append(q)
     return out
 
 
 def _on_carriageway(centre, at, half):
     """True when centre is still on/near the pavement rather than the verge."""
-    return float(np.hypot(*(np.asarray(centre, float)[:2] - np.asarray(at, float)[:2]).T)) < half + 0.5
+    return float(dnp.hypot(*(np.asarray(centre, float)[:2] - np.asarray(at, float)[:2]).T)) < half + 0.5
 
 
 def _facing_travel(spec, travel, side):
     """Unit travel the sign face greets (traffic approaching the panel)."""
     t = np.asarray(travel, float)
-    n = float(np.linalg.norm(t))
+    n = float(dnp.norm(t))
     t = t / max(n, 1e-9)
     if getattr(spec, "oneway", False):
         sign = -1.0 if int(getattr(spec, "dir", 1) or 1) < 0 else 1.0
@@ -454,7 +455,7 @@ def _place_mapped(frame, rows, mapped, elev, box, decks):
         name = rec.get("name") or ""
         for face_kind, along in _faces_for(kind):
             travel = tangent * along
-            travel = travel / max(float(np.linalg.norm(travel)), 1e-9)
+            travel = travel / max(float(dnp.norm(travel)), 1e-9)
             placed = False
             for centre in _roadside_centres(at, travel, half, osm_xy=q):
                 if not (x0 <= centre[0] < x1 and y0 <= centre[1] < y1):
@@ -485,7 +486,7 @@ def _ring_area(ring):
     if len(xy) < 3:
         return float("inf")
     x, y = xy[:, 0], xy[:, 1]
-    return float(abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) * 0.5)
+    return float(abs(dnp.dot(x, np.roll(y, -1)) - dnp.dot(y, np.roll(x, -1))) * 0.5)
 
 
 def _place_synthetic(frame, rows, rings, elev, box, decks, mapped_place):
@@ -507,12 +508,12 @@ def _place_synthetic(frame, rows, rings, elev, box, decks, mapped_place):
                 for m_at, m_name in mapped_place:
                     if (m_name or "").casefold() != name_key:
                         continue
-                    if float(np.hypot(*(np.asarray(m_at, float) - at).T)) < SUPPRESS_M:
+                    if float(dnp.hypot(*(np.asarray(m_at, float) - at).T)) < SUPPRESS_M:
                         blocked = True
                         break
                 if blocked:
                     continue
-                travel = travel / max(float(np.linalg.norm(travel)), 1e-9)
+                travel = travel / max(float(dnp.norm(travel)), 1e-9)
                 # Two-way: E-17a into the place and E-18a out, opposite verges (Street View).
                 faces = ((PLACE_BEGIN, travel), (PLACE_END, -travel)) if entering else (
                     (PLACE_END, travel), (PLACE_BEGIN, -travel))
@@ -540,11 +541,11 @@ def _place_synthetic(frame, rows, rings, elev, box, decks, mapped_place):
 def _travel_dot(a, b):
     ta = np.asarray(a["travel"][:2], float)
     tb = np.asarray(b["travel"][:2], float)
-    na = float(np.linalg.norm(ta))
-    nb = float(np.linalg.norm(tb))
+    na = float(dnp.norm(ta))
+    nb = float(dnp.norm(tb))
     if na < 1e-9 or nb < 1e-9:
         return 0.0
-    return float(np.dot(ta / na, tb / nb))
+    return float(dnp.dot(ta / na, tb / nb))
 
 
 def _pair_place_signs(signs):
@@ -585,7 +586,7 @@ def _pair_place_signs(signs):
                 continue
             if _travel_dot(s, o) < 0.5:
                 continue
-            if float(np.hypot(*(c - np.asarray(o["centre"][:2], float)).T)) > max_m:
+            if float(dnp.hypot(*(c - np.asarray(o["centre"][:2], float)).T)) > max_m:
                 continue
             hits.append(j)
         return hits
@@ -623,7 +624,7 @@ def _pair_place_signs(signs):
                 continue
             if _travel_dot(s, o) < 0.5:
                 continue
-            d = float(np.hypot(*(c - np.asarray(o["centre"][:2], float)).T))
+            d = float(dnp.hypot(*(c - np.asarray(o["centre"][:2], float)).T))
             if d < best_d:
                 best_d = d
                 partner = j
@@ -704,7 +705,7 @@ class Mesh(exitsigns.Mesh):
     def orient(self, sign):
         self.centre = np.asarray(sign["centre"], float)
         travel = np.asarray(sign["travel"], float)
-        travel = travel / max(float(np.linalg.norm(travel)), 1e-9)
+        travel = travel / max(float(dnp.norm(travel)), 1e-9)
         self.face = np.r_[-travel, 0.0]          # panel faces oncoming traffic
         self.right = np.array([travel[1], -travel[0], 0.0])
 

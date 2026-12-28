@@ -21,6 +21,7 @@ const owner = {}
 let serversTab = null
 let pasteSupport = null
 let menuTile = null
+let mandatOverlay = null
 // A newer request makes the running operation's wait pointless (#1302): the game's UI mod loader runs again on every
 // UiModsChanged (BeamMP mounting/unmounting mods during a join) and awaits each mod's onUnload/onLoad in turn, so a load
 // stuck on a Lua reply or import that never comes held the next unload/load, and the whole UI, until the timeout.
@@ -240,8 +241,10 @@ async function loadUi(run) {
   catch (e) { if (!run.active) throw e /* otherwise no legacy button */ }
   await registerMapRoute(run)
   // Polish speed-camera / OPP "Mandat karny" overlay (mandatOverlay.js → MandatOverlay.vue on document.body)
-  try { (await step(run, () => import("./mandatOverlay.js"))).start() }
-  catch (e) { if (!run.active) throw e; console.error("BeamNG.Earth: mandat overlay failed", e) }
+  try {
+    mandatOverlay = await step(run, () => import("./mandatOverlay.js"))
+    mandatOverlay.start()
+  } catch (e) { if (!run.active) throw e; console.error("BeamNG.Earth: mandat overlay failed", e) }
   // the BeamNG.Earth servers tab in BeamMP's server browser (earthServers.js); its failure costs nothing else
   try {
     serversTab = await step(run, () => import("./earthServers.js"))
@@ -264,7 +267,8 @@ async function unloadUi(run) {
   check(run)
   try { serversTab?.stop() } catch (e) { /* never started */ }
   serversTab = null
-  try { (await import("./mandatOverlay.js")).stop() } catch (e) { /* never started */ }
+  try { mandatOverlay?.stop() } catch (e) { /* never started */ }
+  mandatOverlay = null
   try { menuTile?.stopTile() } catch (e) { /* never started */ }
   menuTile = null
   try { pasteSupport?.removePaste() } catch (e) { /* never installed */ }

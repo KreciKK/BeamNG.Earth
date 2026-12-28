@@ -261,6 +261,12 @@ function M.reset()
   pcall(function() require('beamngEarth/mandat').reset() end)
 end
 
+-- roads.clear: the streamed tiles go, and so do the live BeamNGTrigger cameras.
+function M.clear()
+  M.reset()
+  lastScan = -math.huge
+end
+
 function M.update(pl, anchor)
   if not pl or pl.camera or not anchor or not finite(pl.lat) or not finite(pl.lon) then return end
   local now = os.clock()

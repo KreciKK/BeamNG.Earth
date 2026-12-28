@@ -46,4 +46,7 @@ return {
   eu_pole_wood_t = { '/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_eu_pole_wood_t', 8.5, 800, false },
   stop_arret = { '/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_stop_arret', 3.0, 300, false },
   stop_dur = { '/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_stop_dur', 3.0, 300, false },
+  -- refuge island: U-5a yellow base + steel pole + C-9 disc; D-6 roadside
+  pl_u5a = { '/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_pl_u5a', 2.6, 300, false },
+  pl_d6 = { '/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_pl_d6', 2.6, 300, false },
 }

@@ -33,7 +33,8 @@ RAIL_PROPS = os.environ.get("BNE_RAIL_PROPS", "off").strip().lower() in _ON
 LAMP_TAGS = os.environ.get("BNE_LAMP_TAGS", "off").strip().lower() in _ON
 # the switches that read the drive shards (their build in MapData.versions() only then)
 SHARDS = CALMING or UNPAVED or ENDS or RAIL_PROPS
-VERSION = 1                 # the rules' version (MapData.versions()' "drive" entry): bumped when one changes output
+VERSION = 6                 # 6: cushion 10 cm; 5: table 12 cm / 1.2 m ramp / 4.5 m flat; 4: lane cushions + rubber mats;
+                            # 3: surfaces; 2: cushion 7.5 cm; 1: first release
 
 SWITCHES = ("BNE_CALMING", "BNE_UNPAVED", "BNE_ROAD_BARRIERS", "BNE_ROAD_ENDS", "BNE_NODE_MARKINGS", "BNE_RAIL_PROPS",
             "BNE_LAMP_TAGS")
@@ -217,12 +218,126 @@ HUMP_MARK_COUNTRIES = ("GB", "IE", "IM", "JE", "GG", "US", "CA", "AU", "NZ")   #
 MINI_R = (1.0, 2.0)         # m: a mini roundabout's disc radius, a quarter of its narrowest road's width within this
 MARK_REACH_M = 1.5
 
+# Surface look of the raised device itself (roads.build_tile mark-layer polys; calming.materials.json +
+# italy_cobblestone). Cushion: muted rubber, lane-wide (UK 1.6-1.9 m). Table: brick/sett full width.
+# Ordinary bump/hump: black-yellow bands across the carriageway.
+CUSHION_MAT = "bne_calming_rubber"
+TABLE_MAT = "italy_cobblestone"
+BUMP_YELLOW_MAT = "bne_calming_yellow"
+BUMP_BLACK_MAT = "bne_calming_black"
+CUSHION_ACROSS_M = 1.75         # m: real speed cushions are lane devices buses can straddle
+CUSHION_ALONG_M = 2.4           # m along the road (shorter than a full hump profile paint)
+BAND_ALONG_M = 0.30             # m of each yellow / black band along the road
+SURFACE_PRI = 12                # under white triangles / stop lines (CENTRE p≈15), over asphalt
+
+
+def _calming_foot(paved, x, y):
+    """Nearest paved foot of (x, y): (foot (2,), unit along, unit across-left, half-width, oneway) or None."""
+    import numpy as np
+    import dnp
+    pt = np.array([x, y], np.float64)
+    best = None
+    for r in paved:
+        xy = np.asarray(r[2], np.float64)[:, :2]
+        half = float(r[1].width) / 2
+        a, b = xy[:-1], xy[1:]
+        d = b - a
+        l2 = np.maximum((d * d).sum(1), 1e-9)
+        t = np.clip(((pt - a) * d).sum(1) / l2, 0.0, 1.0)
+        q = a + d * t[:, None]
+        off = dnp.hypot(q[:, 0] - x, q[:, 1] - y)
+        j = int(np.argmin(off))
+        if off[j] > max(MARK_REACH_M, half + 0.5):
+            continue
+        if best is None or off[j] < best[0]:
+            u = d[j] / float(np.sqrt(l2[j]))
+            nrm = np.array([-u[1], u[0]])
+            best = (float(off[j]), q[j], u, nrm, half, bool(r[1].oneway))
+    if best is None:
+        return None
+    return best[1], best[2], best[3], best[4], best[5]
+
+
+def _pad_chunk(mat, foot, u, nrm, half_along, half_across, tl=2.5):
+    """One mark-layer filled rectangle on the carriageway."""
+    corners = [
+        foot + u * half_along + nrm * half_across,
+        foot - u * half_along + nrm * half_across,
+        foot - u * half_along - nrm * half_across,
+        foot + u * half_along - nrm * half_across,
+    ]
+    return {"m": mat, "w": 0.0, "tl": tl, "p": SURFACE_PRI, "layer": "mark",
+            "poly": [[round(float(q[0]), 3), round(float(q[1]), 3), 0.0] for q in corners],
+            "uvq": [[0.0, 0.0], [2 * half_along, 0.0], [2 * half_along, 2 * half_across],
+                    [0.0, 2 * half_across]],
+            "n": []}
+
+
+def _cushion_center(c, u, nrm, half, oneway, tags, left_hand):
+    """Lane centre for a cushion: OSM direction=forward/backward picks the travel side; else road middle."""
+    import numpy as np
+    across = min(CUSHION_ACROSS_M, max(1.2, 2.0 * half - 0.6)) / 2.0
+    raw = str(tags.get("direction", "")).lower().strip()
+    # right-hand traffic: forward uses the right half of a two-way road ( -nrm ); left_hand flips
+    right = -nrm if not left_hand else nrm
+    if oneway or raw not in ("forward", "backward", "both"):
+        return c, across
+    side = right if raw == "forward" else -right
+    # centre of the travel half: halfway from the centreline to the kerb, clamped so the pad stays on asphalt
+    lane_off = min(half - across - 0.05, max(across + 0.1, half * 0.5))
+    return c + side * lane_off, across
+
+
+def calming_surface_chunks(roads, nodes, country=None, left_hand=False):
+    """Road-mesh chunks for the raised calming devices: rubber cushion (lane-wide), cobble table, yellow/black bump·hump.
+    [] when BNE_CALMING is off or nothing snaps."""
+    import numpy as np
+    import calming
+    if not CALMING or not nodes or not roads:
+        return []
+    paved = [r for r in roads if r[1].kind in ("paved", "cobble") and len(r[2]) >= 2]
+    if not paved:
+        return []
+    cc = str(country or "").upper()
+    out = []
+    for x, y, tags, _i in nodes:
+        kind = calming.kind_of(tags) if tags.get("traffic_calming") else None
+        if kind is None or kind == "dip":
+            continue
+        foot = _calming_foot(paved, x, y)
+        if foot is None:
+            continue
+        c, u, nrm, half, oneway = foot
+        prof = calming.profile_of(tags, cc, 0.0)
+        if prof is None:
+            continue
+        _h, ramp, top = prof
+        if kind == "cushion":
+            mid, across = _cushion_center(c, u, nrm, half, oneway, tags, left_hand)
+            along = min(CUSHION_ALONG_M, max(1.6, 2.0 * ramp + top)) / 2.0
+            out.append(_pad_chunk(CUSHION_MAT, mid, u, nrm, along, across, tl=1.5))
+        elif kind == "table":
+            hw = max(0.5, half - 0.1)
+            along = max(BAND_ALONG_M, 2.0 * ramp + top) / 2.0
+            out.append(_pad_chunk(TABLE_MAT, c, u, nrm, along, hw, tl=2.5))
+        else:                                   # bump / hump / yes / mini_bumps: black-yellow bands
+            hw = max(0.5, half - 0.1)
+            along = max(BAND_ALONG_M, 2.0 * ramp + top)
+            n_bands = max(2, int(round(along / BAND_ALONG_M)))
+            band = along / n_bands
+            for k in range(n_bands):
+                mid = c + u * ((k + 0.5) * band - along / 2.0)
+                mat = BUMP_YELLOW_MAT if k % 2 == 0 else BUMP_BLACK_MAT
+                out.append(_pad_chunk(mat, mid, u, nrm, band / 2.0, hw, tl=1.0))
+    return out
+
 
 def tile_teeth(roads, nodes, country, left_hand):
     """[(k, 3) polygons] of white paint for the tile's drive nodes [(x, y, tags, id)] (tile_inputs): with BNE_CALMING
     the triangles on each mapped hump / table / cushion's up-ramps in HUMP_MARK_COUNTRIES (calming.profile_of: its
-    ramp and top), with BNE_ROAD_ENDS a mini roundabout's disc (TSRGD 1003.4: a white disc at its middle). The roads
-    [(fid, spec, pts (k, 3), lon)] the tile's; paved ones only. [] none."""
+    ramp and top); with BNE_ROAD_ENDS a mini roundabout's disc (TSRGD 1003.4: a white disc at its middle). Surfaces of
+    the devices themselves are calming_surface_chunks. The roads [(fid, spec, pts (k, 3), lon)] the tile's; paved ones
+    only. [] none."""
     import numpy as np
     import dnp
     if not nodes or not roads:

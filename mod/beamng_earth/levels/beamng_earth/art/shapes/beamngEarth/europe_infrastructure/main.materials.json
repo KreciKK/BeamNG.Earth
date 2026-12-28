@@ -143,6 +143,64 @@
     "persistentId": "db7e8cc8-ca63-53b1-9e82-ce50cbe19b37",
     "doubleSided": false
   },
+  "bne_pl_d6": {
+    "name": "bne_pl_d6",
+    "mapTo": "bne_pl_d6",
+    "class": "Material",
+    "Stages": [
+      {
+        "colorMap": "/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_pl_d6.png",
+        "diffuseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "specular": [
+          0.45,
+          0.45,
+          0.45,
+          1.0
+        ],
+        "specularPower": 24,
+        "pixelSpecular": true
+      },
+      {},
+      {},
+      {}
+    ],
+    "doubleSided": false
+  },
+  "bne_pl_c9": {
+    "name": "bne_pl_c9",
+    "mapTo": "bne_pl_c9",
+    "class": "Material",
+    "Stages": [
+      {
+        "colorMap": "/levels/beamng_earth/art/shapes/beamngEarth/europe_infrastructure/bne_pl_c9.png",
+        "diffuseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "specular": [
+          0.45,
+          0.45,
+          0.45,
+          1.0
+        ],
+        "specularPower": 24,
+        "pixelSpecular": true
+      },
+      {},
+      {},
+      {}
+    ],
+    "alphaTest": true,
+    "alphaRef": 120,
+    "doubleSided": false
+  },
   "bne_eui_concrete": {
     "name": "bne_eui_concrete",
     "mapTo": "bne_eui_concrete",

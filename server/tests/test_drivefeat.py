@@ -75,8 +75,14 @@ class CalmingRulesTest(unittest.TestCase):
         h, ramp, top = calming.profile_of({"traffic_calming": "hump"}, "GB", 2.0)
         self.assertAlmostEqual(2 * ramp + top, 3.7)            # (LTN 1/07's round-top hump)
         self.assertAlmostEqual(h, 0.075)
-        hn, _r, _t = calming.profile_of({"traffic_calming": "table"}, "NL", 2.0)
-        self.assertAlmostEqual(hn, 0.08 * 4 / 3)
+        hn, rn, tn = calming.profile_of({"traffic_calming": "table"}, "NL", 2.0)
+        self.assertAlmostEqual(hn, 0.12 * 4 / 3)
+        self.assertAlmostEqual(rn, 1.2)
+        self.assertAlmostEqual(tn, 4.5)
+        hp, rp, tp = calming.profile_of({"traffic_calming": "table"}, "PL", 2.0)
+        self.assertAlmostEqual(hp, 0.12)
+        self.assertAlmostEqual(rp, 1.2)
+        self.assertAlmostEqual(tp, 4.5)
         hb, rb, tb = calming.profile_of({"traffic_calming": "bump"}, "US", 2.0)
         self.assertGreaterEqual(2 * rb + tb, 2.0 - 1e-9)       # (two lattice squares: always sampled)
         self.assertAlmostEqual(calming.profile_of({"traffic_calming": "hump", "height": "10 cm"}, "GB", 2.0)[0], 0.10)
@@ -256,9 +262,42 @@ class TileShapesTest(unittest.TestCase):
         with mock.patch.object(drivefeat, "CALMING", True):
             gb = drivefeat.tile_teeth(self._roads(), nodes, "GB", True)
             de = drivefeat.tile_teeth(self._roads(), nodes, "DE", False)
+            pl = drivefeat.tile_teeth(self._roads(), nodes, "PL", False)
         self.assertTrue(gb)
-        self.assertEqual(de, [])
-        self.assertTrue(all(p.shape == (3, 3) for p in gb))
+        self.assertTrue(all(p.shape == (3, 3) for p in gb))          # TSRGD triangles
+        self.assertEqual(de, [])                                     # surfaces: calming_surface_chunks
+        self.assertEqual(pl, [])
+
+    def test_calming_surfaces_by_kind(self):
+        roads = self._roads(6.2)
+        with mock.patch.object(drivefeat, "CALMING", True):
+            cush = drivefeat.calming_surface_chunks(
+                roads, [(40.0, 0.1, {"traffic_calming": "cushion", "direction": "forward"}, 1)], "PL")
+            both = drivefeat.calming_surface_chunks(
+                roads, [(40.0, 0.1, {"traffic_calming": "cushion"}, 1)], "PL")
+            table = drivefeat.calming_surface_chunks(
+                roads, [(40.0, 0.1, {"traffic_calming": "table"}, 2)], "PL")
+            hump = drivefeat.calming_surface_chunks(
+                roads, [(40.0, 0.1, {"traffic_calming": "hump"}, 3)], "PL")
+        with mock.patch.object(drivefeat, "CALMING", False):
+            off = drivefeat.calming_surface_chunks(
+                roads, [(40.0, 0.1, {"traffic_calming": "cushion"}, 1)], "PL")
+        self.assertEqual(len(cush), 1)
+        self.assertEqual(cush[0]["m"], drivefeat.CUSHION_MAT)
+        # lane-wide (~1.75 m), not the full 6.2 m carriageway
+        poly = np.asarray(cush[0]["poly"], float)[:, :2]
+        across = float(np.linalg.norm(poly[0] - poly[3]))
+        self.assertLess(across, 2.2)
+        self.assertGreater(across, 1.2)
+        # direction=forward sits off the centreline (y≈0) into the travel lane
+        self.assertGreater(abs(float(poly[:, 1].mean())), 0.5)
+        self.assertLess(abs(float(np.asarray(both[0]["poly"], float)[:, 1].mean())), 0.3)
+        self.assertEqual(len(table), 1)
+        self.assertEqual(table[0]["m"], drivefeat.TABLE_MAT)
+        self.assertGreaterEqual(len(hump), 2)
+        mats = {c["m"] for c in hump}
+        self.assertEqual(mats, {drivefeat.BUMP_YELLOW_MAT, drivefeat.BUMP_BLACK_MAT})
+        self.assertEqual(off, [])
 
     def test_mini_roundabout_disc(self):
         with mock.patch.object(drivefeat, "ENDS", True):

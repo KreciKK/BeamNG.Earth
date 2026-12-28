@@ -91,6 +91,13 @@
         "WAY_KEYS"
       ],
       "description": "Mapped highway milestones and route/direction references."
+    },
+    {
+      "path": "server/calming.py",
+      "keys": [
+        "traffic_calming"
+      ],
+      "description": "Raise graded carriageways at mapped speed bumps, humps, tables and cushions (BNE_CALMING)."
     }
   ]
 }

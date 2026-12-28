@@ -1,0 +1,74 @@
+{
+  "bne_calming_rubber": {
+    "name": "bne_calming_rubber",
+    "mapTo": "bne_calming_rubber",
+    "class": "Material",
+    "version": 1.5,
+    "persistentId": "c41a1001-ca1a-5a11-9c01-000000000001",
+    "annotation": "ASPHALT",
+    "castShadows": false,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.42,
+          0.14,
+          0.10,
+          1.0
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.92
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "bne_calming_yellow": {
+    "name": "bne_calming_yellow",
+    "mapTo": "bne_calming_yellow",
+    "class": "Material",
+    "version": 1.5,
+    "persistentId": "c41a1001-ca1a-5a11-9c01-000000000002",
+    "annotation": "ASPHALT",
+    "castShadows": false,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.78,
+          0.62,
+          0.08,
+          1.0
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.55
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "bne_calming_black": {
+    "name": "bne_calming_black",
+    "mapTo": "bne_calming_black",
+    "class": "Material",
+    "version": 1.5,
+    "persistentId": "c41a1001-ca1a-5a11-9c01-000000000003",
+    "annotation": "ASPHALT",
+    "castShadows": false,
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.06,
+          0.06,
+          0.07,
+          1.0
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.85
+      },
+      {},
+      {},
+      {}
+    ]
+  }
+}

@@ -2025,6 +2025,11 @@ def _tile_parts(mark, frame, tile, zoom, g, buildings, left_hand, mph, gas_stati
     nodes = secrossings.read(_s.md, frame, near_cells) if secrossings.wanted(country, de_nodes) else None
     import drivefeat                    # (the mapped driving features' inputs: None with every switch off)
     drive = drivefeat.tile_inputs(_s.md, frame, near_cells, nodes)
+    # pedestrian refuge islands: same reads as earthd's in-process roads_tile path
+    # (geo_tiles builds go through here; omitting these left every geotile without azyle)
+    import refugeislands
+    refuge = refugeislands.read(_s.md, frame, near_cells)
+    refuge_land = refugeislands.read_land(_s.md, frame, near_cells)
     clearance = [] if buildings else None      # (build_tile's RoadClearance, PR #629: the powerlines' too)
     roadside_jobs = []                  # sign placement after the rendered barriers and driveways
     drives = []
@@ -2073,7 +2078,8 @@ def _tile_parts(mark, frame, tile, zoom, g, buildings, left_hand, mph, gas_stati
                                  # (the mapped street lamps worldprops.tile_props made: no guessed ones along them)
                                  mapped_lamps=mapped_lamps,
                                  wear=wear if isinstance(wear, dict) else roadwear.tier_of(wear),
-                                 cover_fn=getattr(getattr(_s, "surface", None), "classes", None))
+                                 cover_fn=getattr(getattr(_s, "surface", None), "classes", None),
+                                 refuge=refuge, refuge_land=refuge_land)
     P.surface_short = bool(v3 and v3.get("short"))
     P.town_faces = town_faces
     mark("build_tile")

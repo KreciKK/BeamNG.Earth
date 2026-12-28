@@ -8,10 +8,10 @@ hairpins), so the physics block, the road meshes and decals take the same shape.
 Dimensions (height m, ramp m, flat top m), from the design guidance where it is common:
   hump     UK DfT LTN 1/07 round-top road hump 3.7 m long, 75 mm; US ITE speed hump 12 ft, 3-3.5 in: sinusoidal,
            ramp 1.85, no top, 0.075 m
-  table    UK flat-top hump (ramps 1:15-1:25, top >= 2.5 m), US speed table 22 ft (6 ft ramps, 10 ft top, 3-3.5 in):
-           ramp 2.0 (1:25), top 3.0, 0.08 m
-  cushion  UK speed cushion 1.6-1.9 m wide, 3 m long, 75 mm, the wide wheels straddle it: a lower, uniform stand-in
-           across the road (the ground is one height across a road): ramp 1.0, top 1.0, 0.04 m
+  table    raised zebra / plateau: short steep ramps (the painted taper lines), then a long flat top at sidewalk
+           height — PL/EU practice ~10-12 cm over ~1.2 m ramps and a 4.5 m top (was UK 8 cm / 2 m / 3 m, too mild)
+  cushion  UK speed cushion 1.6-1.9 m wide, 3 m long; ramp 1.0, top 1.0, 0.10 m (was 75 mm / earlier 40 mm:
+           lattice + rubber pad still felt too soft in-game)
   bump     a speed bump (car parks, private roads; 50-100 mm over 0.3-0.9 m in reality): ramp 1.0, top 0.4, 0.07 m:
            longer than the real thing, so the 1 m lattice samples it whatever its place and a car at the service roads'
            15 mph keeps its wheels on the road (tools/drivefeat_ride.py's quarter car: least tyre load 0.26 of static;
@@ -46,8 +46,8 @@ REACH_M = 1.5               # m: a plan takes a feature whose foot on its line l
 KINDS = {
     "hump": (0.075, 1.85, 0.0),
     "yes": (0.075, 1.85, 0.0),
-    "table": (0.08, 2.0, 3.0),
-    "cushion": (0.04, 1.0, 1.0),
+    "table": (0.12, 1.2, 4.5),
+    "cushion": (0.10, 1.0, 1.0),
     "bump": (0.07, 1.0, 0.4),
     "mini_bumps": (0.03, 1.0, 0.4),
     "dip": (-0.06, 2.0, 0.0),

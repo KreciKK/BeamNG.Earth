@@ -2,6 +2,23 @@
 
 What changed in each release of BeamNG.Earth, newest first.
 
+## 1.11.3.1 beta (2026-12-28)
+
+**TLDR: which file do I need?**
+
+| Your system | Download (direct) | Then |
+|---|---|---|
+| Windows PC | [BeamNG.Earth-1.11.3.1-beta.exe](https://github.com/KreciKK/BeamNG.Earth/releases/download/v1.11.3.1-beta/BeamNG.Earth-1.11.3.1-beta.exe) | Start Steam, double-click it (if Windows warns: More info, then Run anyway), keep the console window open. |
+| Linux PC or Steam Deck (Desktop Mode) | [BeamNG.Earth-1.11.3.1-beta-x86_64.AppImage](https://github.com/KreciKK/BeamNG.Earth/releases/download/v1.11.3.1-beta/BeamNG.Earth-1.11.3.1-beta-x86_64.AppImage) | Start Steam, make it executable (`chmod +x`), run it. |
+| Hosting a BeamMP server | [BeamNG.Earth-BeamMP-Server-1.11.3.1-beta.zip](https://github.com/KreciKK/BeamNG.Earth/releases/download/v1.11.3.1-beta/BeamNG.Earth-BeamMP-Server-1.11.3.1-beta.zip) | Unzip into your server and add BeamMP's own server program from their releases. |
+
+This fork build sits on upstream **1.11.3-beta**. Versions are `x.y.z.a`: `x.y.z` is the upstream release, `a` is this fork's increment (starts at 1).
+
+### Added
+- **Polish refuge islands (azyle)** at mapped pedestrian crossings: cobble pad, split zebra, U-5a / C-9 on the noses and D-6 on the approaches. Geotile builds now receive the same refuge data as the in-process path.
+- **Speed bumps, tables and cushions** (`BNE_CALMING`, on by default in this fork): raised carriageway from OSM `traffic_calming`, with rubber cushions in the travel lane, brick tables and black–yellow bumps. Tables use short steep ramps and a long flat top; cushions are 10 cm.
+- **Fork version numbers** `1.11.3.1-beta` so this repo's releases stay distinct from upstream `x.y.z`.
+
 ## 1.11.3 beta (2026-12-09)
 
 **TLDR: which file do I need?**

@@ -15,6 +15,7 @@ import numpy as np
 
 import fast
 import dnp
+import dmath
 
 JOIN_M = 1.5            # road ends this close are one graph node
 MAX_EDGES = 10          # roads in a loop (a ring split at every entry; matches RING_MAX_EDGES)
@@ -121,38 +122,38 @@ def smooth_ring_pts(pts, closed=True, circle=None, sample_m=RING_SAMPLE_M):
         return pts.copy()
     xy = pts[:, :2]
     z = pts[:, 2] if pts.shape[1] >= 3 else None
-    if closed and len(xy) > 1 and float(np.hypot(*(xy[0] - xy[-1]))) < 0.05:
+    if closed and len(xy) > 1 and float(dnp.hypot(*(xy[0] - xy[-1]))) < 0.05:
         work, zw = xy[:-1], (None if z is None else z[:-1])
     else:
         work, zw = xy, z
     if len(work) < 3:
         return pts.copy()
-    L = float(np.sum(np.hypot(*np.diff(np.vstack([work, work[:1]]), axis=0).T)))
+    L = float(np.sum(dnp.hypot(*np.diff(np.vstack([work, work[:1]]), axis=0).T)))
     area = abs(_area(work))
     rnd = (4 * math.pi * area / (L * L)) if L > 1e-6 else 0.0
     use_circle = (rnd >= RING_ROUND_ANY) if circle is None else bool(circle)
     c = work.mean(0)
     z_mean = float(np.mean(zw)) if zw is not None else None
     if use_circle:
-        r = float(np.mean(np.hypot(*(work - c).T)))
+        r = float(np.mean(dnp.hypot(*(work - c).T)))
         if r < 0.5:
             return pts.copy()
         sign = 1.0 if _area(work) >= 0 else -1.0
         n = max(8, int(round(2 * math.pi * r / max(sample_m, 0.5))))
-        t0 = math.atan2(work[0, 1] - c[1], work[0, 0] - c[0])
+        t0 = dmath.atan2(work[0, 1] - c[1], work[0, 0] - c[0])
         t = t0 + sign * np.linspace(0.0, 2 * math.pi, n, endpoint=False)
-        out_xy = np.column_stack([c[0] + r * np.cos(t), c[1] + r * np.sin(t)])
+        out_xy = np.column_stack([c[0] + r * dnp.cos(t), c[1] + r * dnp.sin(t)])
     else:
         sm = (np.roll(work, 1, 0) + work + np.roll(work, -1, 0)) / 3.0
         closed_sm = np.vstack([sm, sm[:1]])
-        seglen = np.hypot(*np.diff(closed_sm, axis=0).T)
+        seglen = dnp.hypot(*np.diff(closed_sm, axis=0).T)
         s = np.r_[0.0, np.cumsum(seglen)]
         if s[-1] < 1e-6:
             return pts.copy()
         n = max(len(sm), int(round(s[-1] / max(sample_m, 0.5))))
         targets = np.linspace(0.0, s[-1], n, endpoint=False)
-        out_xy = np.column_stack([np.interp(targets, s, closed_sm[:, 0]),
-                                  np.interp(targets, s, closed_sm[:, 1])])
+        out_xy = np.column_stack([dnp.interp(targets, s, closed_sm[:, 0]),
+                                  dnp.interp(targets, s, closed_sm[:, 1])])
     out = out_xy if z_mean is None else np.column_stack([out_xy, np.full(len(out_xy), z_mean)])
     if closed:
         out = np.vstack([out, out[:1]])
@@ -162,13 +163,13 @@ def smooth_ring_pts(pts, closed=True, circle=None, sample_m=RING_SAMPLE_M):
 def _interp_loop(loop, targets):
     """Points of closed loop (k, >=2) with first==last at arc-length targets in [0, length)."""
     xy = np.asarray(loop, np.float64)
-    d = np.hypot(*np.diff(xy[:, :2], axis=0).T)
+    d = dnp.hypot(*np.diff(xy[:, :2], axis=0).T)
     s = np.r_[0.0, np.cumsum(d)]
     total = float(s[-1])
     if total < 1e-9:
         return np.repeat(xy[:1], max(len(targets), 1), axis=0)
     t = np.asarray(targets, np.float64) % total
-    cols = [np.interp(t, s, xy[:, j]) for j in range(xy.shape[1])]
+    cols = [dnp.interp(t, s, xy[:, j]) for j in range(xy.shape[1])]
     return np.column_stack(cols)
 
 
@@ -200,8 +201,8 @@ def smooth_ring_roads(roads_list, ring_dir):
         rnd = 4 * math.pi * area / (L * L) if L > 1e-6 else 0.0
         loop = smooth_ring_pts(np.vstack([poly, poly[:1]]), closed=True, circle=(rnd >= RING_ROUND_ANY))
         # open loop for arc-length sampling (drop duplicate end)
-        open_loop = loop[:-1] if len(loop) > 1 and float(np.hypot(*(loop[0, :2] - loop[-1, :2]))) < 0.05 else loop
-        total = float(np.sum(np.hypot(*np.diff(np.vstack([open_loop[:, :2], open_loop[:1, :2]]), axis=0).T)))
+        open_loop = loop[:-1] if len(loop) > 1 and float(dnp.hypot(*(loop[0, :2] - loop[-1, :2]))) < 0.05 else loop
+        total = float(np.sum(dnp.hypot(*np.diff(np.vstack([open_loop[:, :2], open_loop[:1, :2]]), axis=0).T)))
         if total < 1e-6:
             continue
         # apportion the new loop by each part's share of the old length; pin ends so approaches still meet

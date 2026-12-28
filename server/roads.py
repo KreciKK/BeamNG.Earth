@@ -15659,6 +15659,7 @@ def build_tile(frame, tx, ty, cells, elev, urban_fn=None, walks=None, bridges=No
     import roundabouts
     isl = islands.find(roads, structures=structures) if walks is not None else []
     inner = islands.inner_sides(isl)
+    refuge_snaps = []                       # crossing:island snaps: tapers, hatch, U-5a (refugeislands)
     if walks is not None:
         cobble = LOOK["cobble"]
         for f in isl:
@@ -15718,15 +15719,26 @@ def build_tile(frame, tx, ty, cells, elev, urban_fn=None, walks=None, bridges=No
                 chunks.extend(pads)
                 all_gaps.extend(gaps)
             if refuge:
-                rw, pads, gaps = _ri.place(roads, refuge)
+                refuge_snaps = _ri.snap(roads, refuge)
+                rw, pads, gaps = _ri.place_snaps(refuge_snaps)
                 for wk in rw:
                     mid = wk["pts"].mean(axis=0)
                     if skin_own(float(mid[0]), float(mid[1])):
                         walks.append(wk)
                 chunks.extend(pads)
+                for ch in _ri.hatch_chunks(refuge_snaps):
+                    mid = np.mean(np.asarray(ch["n"], np.float64)[:, :2], axis=0)
+                    if skin_own(float(mid[0]), float(mid[1])):
+                        chunks.append(ch)
+                # mid-block zebra (secrossings only runs for SE): paint kerb-to-kerb, then gap over pad
+                crosswalks = list(crosswalks) + _ri.crosswalks_from_snaps(refuge_snaps)
                 all_gaps.extend(gaps)
             if all_gaps:
                 crosswalks = _ri.gap_crosswalks(crosswalks, all_gaps)
+            # lane paint must stop at refuge zebras too (SE already set zebras; rebuild after gap)
+            if refuge_snaps or all_gaps:
+                zebras = [(np.array([cw["a"], cw["b"]])[:, :2], cw["w"] / 2)
+                          for cw in crosswalks if not cw.get("stop")]
     if walks is not None and drive is not None and drive.get("nodes"):
         # BNE_CALMING: the mapped islands, chokers and chicanes as kerbed islands (drivefeat.tile_kerbs)
         import drivefeat as _df
@@ -15812,6 +15824,11 @@ def build_tile(frame, tx, ty, cells, elev, urban_fn=None, walks=None, bridges=No
     if drive is not None and drive.get("nodes"):    # (the mapped humps' triangles, mini roundabouts: drivefeat)
         import drivefeat as _df
         teeth = teeth + _df.tile_teeth(roads, drive["nodes"], country, left_hand)
+        # raised devices' own surfaces: rubber cushion, cobble table, yellow/black bump·hump
+        for ch in _df.calming_surface_chunks(roads, drive["nodes"], country, left_hand):
+            mid = np.asarray(ch["poly"], np.float64)[:, :2].mean(0)
+            if skin_own(float(mid[0]), float(mid[1])):
+                chunks.append(ch)
     if drive is not None and drive.get("infra"):    # (the mapped cattle grids across their roads: drivefeat)
         import drivefeat as _df
         for ch in _df.cattle_grid_chunks(drive["infra"], roads, wexact):
@@ -15887,13 +15904,19 @@ def build_tile(frame, tx, ty, cells, elev, urban_fn=None, walks=None, bridges=No
         if roadwear.tier_of(wear) > 0:
             grassy, leaves = roadwear.verges(frame, roads, cover_fn, has_sidewalks,
                                              roadwear.fall_of(wear, frame.lat0) if roadwear.tier_of(wear) >= 2 else 0.0)
+    refuge_tp = {}
+    if refuge_snaps:
+        import refugeislands as _ri
+        refuge_tp = _ri.tapers_by_fid(frame, refuge_snaps)
     for fid, spec, pts, lon in roads:
-        ws = None                               # (tapered where it meets a road of another width: road_tapers)
-        if fid in seen:
-            tp = joint_desc(road_copies.get(fid, [seen[fid][:2]]), lambda f: road_tapers(f, urban_fn, widths, left_hand))
-            if tp:
-                tla, tlo, _ = frame.enu_to_geodetic(pts[:, 0], pts[:, 1], 0.0)
-                ws = taper_widths(spec.width, tp, tlo, tla)
+        ws = None                               # (tapered where it meets a road of another width: road_tapers;
+                                                #  also refuge islands: refugeislands.tapers_by_fid)
+        tp = joint_desc(road_copies.get(fid, [seen[fid][:2]]),
+                        lambda f: road_tapers(f, urban_fn, widths, left_hand)) if fid in seen else ()
+        tp = tuple(tp or ()) + tuple(refuge_tp.get(fid, ()))
+        if tp:
+            tla, tlo, _ = frame.enu_to_geodetic(pts[:, 0], pts[:, 1], 0.0)
+            ws = taper_widths(spec.width, tp, tlo, tla)
         half = spec.width / 2 if ws is None else (ws[:-1] + ws[1:]) / 4  # surface paints each segment at its mean
         traffic_lines.append((half, pts))
         sh = None                               # (its lines shifted at a merge / split: lane_shifts)
@@ -16202,6 +16225,14 @@ def build_tile(frame, tx, ty, cells, elev, urban_fn=None, walks=None, bridges=No
                                      de_on=de_on, de_ctx=de_ctx, de_ctl=de_ctl,
                                      lighting={fid: str(f.attrs["osm_lit"][i]).strip().lower()
                                                for fid, (f, i, _sp) in seen.items() if "osm_lit" in f.attrs}))
+        if refuge_snaps:                    # PL U-5a + C-9 on noses, D-6 before each zebra approach
+            import refugeislands as _ri
+            _ri.ensure_c9_asset()
+            _ri.ensure_d6_asset()
+            _ri.ensure_u5a_asset()
+            for row in _ri.props(refuge_snaps, country=country, left_hand=left_hand):
+                if own_box[0] - 5 <= row[1] < own_box[2] + 5 and own_box[1] - 5 <= row[2] < own_box[3] + 5:
+                    props.append(row)
     if props is not None and walks is not None and isl and roundabouts.enabled():     # what grows on an island's planting
         def _island_ground(xy):
             xy = np.asarray(xy, np.float64)

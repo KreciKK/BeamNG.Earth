@@ -46,6 +46,8 @@ function world({ replies = {}, files = {} } = {}) {
     "./EarthSettings.vue": () => ok({ default: {} }),
     "./EarthMap3d.vue": () => ok({ default: {} }),
     "./earthServers.js": () => ok({ start() { servers.started += 1 }, stop() { servers.stopped += 1 } }),
+    "./mandatOverlay.js": () => ok({ start() {}, stop() {} }),
+    "./mainMenuTile.js": () => ok({ startTile() {}, stopTile() {} }),
     ...files,
   }
   const ext = name => new Proxy({}, { get: (_, fn) => (...args) => {
